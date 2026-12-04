@@ -606,7 +606,7 @@
       },
       "id": 103,
       "panels": [],
-      "title": "Registered Members — Live & Active Monitoring (Zero PII)",
+      "title": "Registered Members — Live Tracking & Account Details (Admin-Only)",
       "type": "row"
     },
     {
@@ -848,7 +848,7 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 29
       },
@@ -866,11 +866,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT s.last_seen_at AS last_active, 'member_' || s.user_id::text AS member_id, COALESCE(NULLIF(u.business_name, ''), 'Member #' || s.user_id::text) AS account, CASE WHEN u.is_admin THEN 'admin' WHEN u.is_agent THEN 'agent' WHEN u.business_name IS NOT NULL AND u.business_name != '' THEN 'seller' ELSE 'buyer' END AS role, s.platform, s.device_type, s.country, COALESCE(s.city, '-') AS city, COALESCE(s.last_page, '/') AS last_page, s.event_count AS actions FROM analytics_session s LEFT JOIN \"user\" u ON u.id = s.user_id WHERE s.is_test = FALSE AND s.is_registered = TRUE AND s.user_id IS NOT NULL AND $__timeFilter(s.last_seen_at) ORDER BY s.last_seen_at DESC LIMIT 30",
+          "rawSql": "SELECT s.last_seen_at AS last_active, s.user_id, COALESCE(NULLIF(u.full_name, ''), 'Member #' || s.user_id::text) AS full_name, COALESCE(NULLIF(u.business_name, ''), '-') AS shop_name, COALESCE(u.email, '-') AS email, COALESCE(u.phone, '-') AS phone, CASE WHEN u.is_admin THEN 'admin' WHEN u.is_agent THEN 'agent' WHEN u.business_name IS NOT NULL AND u.business_name != '' THEN 'seller' ELSE 'buyer' END AS role, COALESCE(u.verified_level::text, 'guest') AS verified, COALESCE(u.market, u.location, '-') AS market, s.platform, s.device_type, s.country, COALESCE(s.city, '-') AS city, COALESCE(s.last_page, '/') AS last_page, s.event_count AS actions FROM analytics_session s LEFT JOIN \"user\" u ON u.id = s.user_id WHERE s.is_test = FALSE AND s.is_registered = TRUE AND s.user_id IS NOT NULL AND $__timeFilter(s.last_seen_at) ORDER BY s.last_seen_at DESC LIMIT 50",
           "refId": "A"
         }
       ],
-      "title": "Active & Recent Registered Members (Zero PII)",
+      "title": "Active & Recent Registered Members (Click Any Column Header to Filter)",
       "type": "table"
     },
     {
@@ -888,9 +888,9 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 29
+        "w": 24,
+        "x": 0,
+        "y": 38
       },
       "id": 16,
       "options": {
@@ -906,11 +906,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT e.occurred_at AS time, 'member_' || e.user_id::text AS member_id, CASE WHEN u.is_admin THEN 'admin' WHEN u.is_agent THEN 'agent' WHEN u.business_name IS NOT NULL AND u.business_name != '' THEN 'seller' ELSE 'buyer' END AS role, e.event_name AS event, e.platform, e.country, COALESCE(e.page_url, e.screen_name, '/') AS page FROM visitor_analytics_event e LEFT JOIN \"user\" u ON u.id = e.user_id WHERE e.is_test = FALSE AND e.user_id IS NOT NULL AND e.event_name != 'heartbeat' AND $__timeFilter(e.occurred_at) ORDER BY e.occurred_at DESC LIMIT 50",
+          "rawSql": "SELECT e.occurred_at AS time, e.user_id, COALESCE(NULLIF(u.full_name, ''), 'Member #' || e.user_id::text) AS full_name, COALESCE(NULLIF(u.business_name, ''), '-') AS shop_name, COALESCE(u.phone, '-') AS phone, COALESCE(u.email, '-') AS email, CASE WHEN u.is_admin THEN 'admin' WHEN u.is_agent THEN 'agent' WHEN u.business_name IS NOT NULL AND u.business_name != '' THEN 'seller' ELSE 'buyer' END AS role, e.event_name AS event, e.platform, e.country, COALESCE(e.page_url, e.screen_name, '/') AS page FROM visitor_analytics_event e LEFT JOIN \"user\" u ON u.id = e.user_id WHERE e.is_test = FALSE AND e.user_id IS NOT NULL AND e.event_name != 'heartbeat' AND $__timeFilter(e.occurred_at) ORDER BY e.occurred_at DESC LIMIT 100",
           "refId": "A"
         }
       ],
-      "title": "Registered Member Activity Stream (Latest 50 Actions)",
+      "title": "Registered Member Activity Stream (Latest 100 Actions)",
       "type": "table"
     }
   ],
