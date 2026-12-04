@@ -345,6 +345,22 @@ class TestGeoAndUserAgentEnrichment(unittest.TestCase):
         self.assertEqual(geo.latitude, -1.29)
         self.assertEqual(geo.longitude, 36.82)
 
+    def test_cloudflare_headers_trusted_behind_uvicorn_proxy_headers(self):
+        req = _make_fake_request(
+            headers={
+                "cf-ray": "8f1234567890abcd-NBO",
+                "cf-connecting-ip": "41.90.141.159",
+                "cf-ipcountry": "KE",
+                "x-forwarded-for": "41.90.141.159",
+            },
+            client_host="41.90.141.159",
+        )
+        self.assertTrue(is_trusted_cloudflare_request(req))
+        geo = extract_geo_from_request(req)
+        self.assertEqual(geo.country, "Kenya")
+        self.assertEqual(geo.country_code, "KE")
+        self.assertEqual(geo.latitude, -1.29)
+
     def test_spoofed_cloudflare_headers_from_public_ip_rejected(self):
         req = _make_fake_request(
             headers={
@@ -858,7 +874,8 @@ class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
                     client=SimpleNamespace(host="172.18.0.2"),
                 )
 
-            # 1. Legacy/existing client views product, searches with zero results, signs up & verifies OTP
+            # 1. Legacy/existing client views product, searches with zero results, polls messages, signs up & verifies OTP
+            vi_mw.capture_http_telemetry(_req("GET", "/api/v1/messages/conversations"), 200)
             vi_mw.capture_http_telemetry(_req("GET", "/api/v1/listings/404"), 200)
             vi_mw.record_server_search(_req("GET", "/api/v1/listings/search", {"q": "iPhone 16 Pro"}), query="iPhone 16 Pro", results_count=0)
             vi_mw.capture_http_telemetry(_req("POST", "/api/v1/auth/signup-phone"), 200)

@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 from fastapi import Request
-import jwt
+from jose import jwt
 
 from app.core.config import settings
 from app.core.metrics import ACTIVE_SESSIONS_GAUGE, ACTIVE_VISITORS_GAUGE
@@ -455,6 +455,17 @@ def capture_http_telemetry(
                     {"source": "server"},
                     dedup_key=f"path:{path}:{bucket_60s}",
                     page_url="/shops" if "shops" in path else "/categories",
+                )
+            )
+        else:
+            # Any other active visitor API call (e.g., messages, cart, orders, profile, banners, deals)
+            # keeps the visitor's 5-min Redis live session & analytics_session active (1x per 60s)
+            events.append(
+                _make_event(
+                    "heartbeat",
+                    {"endpoint": path[:120], "source": "server"},
+                    dedup_key=f"hb:{bucket_60s}",
+                    page_url=path,
                 )
             )
 

@@ -11,17 +11,57 @@ from app.utils.security_alerts import COUNTRY_NAMES, get_real_client_ip, is_priv
 
 # Coarse country capital centroids (used strictly as approximate fallback when CF lat/lon absent)
 COUNTRY_CENTROIDS = {
-    "KE": (-1.286389, 36.817223),
-    "SO": (2.046934, 45.318161),
-    "ET": (9.032000, 38.746900),
-    "DJ": (11.588600, 43.145100),
-    "UG": (0.347596, 32.582520),
-    "TZ": (-6.792354, 39.208328),
-    "RW": (-1.944073, 30.061885),
-    "AE": (25.204849, 55.270783),
-    "GB": (51.507351, -0.127758),
-    "US": (39.828300, -98.579500),
+    "KE": (-1.29, 36.82),
+    "SO": (2.05, 45.32),
+    "ET": (9.03, 38.75),
+    "DJ": (11.59, 43.15),
+    "UG": (0.35, 32.58),
+    "TZ": (-6.79, 39.21),
+    "RW": (-1.94, 30.06),
+    "BI": (-3.38, 29.36),
+    "SS": (4.85, 31.58),
+    "SD": (15.50, 32.56),
+    "ER": (15.33, 38.93),
+    "ZA": (-26.20, 28.05),
+    "NG": (6.52, 3.38),
+    "GH": (5.60, -0.19),
+    "EG": (30.04, 31.24),
+    "MA": (33.57, -7.59),
+    "CD": (-4.44, 15.27),
+    "ZM": (-15.39, 28.32),
+    "ZW": (-17.83, 31.05),
+    "MW": (-13.96, 33.77),
+    "AE": (25.20, 55.27),
+    "SA": (24.71, 46.68),
+    "QA": (25.29, 51.53),
+    "OM": (23.59, 58.38),
+    "KW": (29.38, 47.98),
+    "TR": (41.01, 28.98),
+    "GB": (51.51, -0.13),
+    "US": (39.83, -98.58),
+    "CA": (43.65, -79.38),
+    "SE": (59.33, 18.07),
+    "NO": (59.91, 10.75),
+    "DK": (55.68, 12.57),
+    "FI": (60.17, 24.94),
+    "NL": (52.37, 4.90),
+    "DE": (52.52, 13.40),
+    "FR": (48.86, 2.35),
+    "IT": (41.90, 12.50),
+    "ES": (40.42, -3.70),
+    "CH": (47.37, 8.54),
+    "BE": (50.85, 4.35),
+    "IE": (53.35, -6.26),
+    "AU": (-33.87, 151.21),
+    "NZ": (-36.85, 174.76),
+    "IN": (28.61, 77.21),
+    "CN": (39.90, 116.41),
+    "MY": (3.14, 101.69),
+    "SG": (1.35, 103.82),
+    "JP": (35.68, 139.65),
 }
+
+CF_RAY_PATTERN = re.compile(r"^[0-9a-fA-F]{16}-[A-Z]{3}$")
 
 BOT_UA_PATTERN = re.compile(
     r"(bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|"
@@ -62,12 +102,26 @@ def _parse_coord(raw: Optional[str], low: float, high: float) -> Optional[float]
 
 def is_trusted_cloudflare_request(request: Request) -> bool:
     """
-    Only trust Cloudflare geo headers when the request carries CF-Ray + CF-Connecting-IP
-    and arrived through our local NGINX/Docker reverse proxy (private socket IP).
+    Trust Cloudflare geo headers when the request carries a valid CF-Ray + CF-Connecting-IP
+    and arrived through our local NGINX reverse proxy.
+
+    Note: Uvicorn runs with ``--proxy-headers`` behind NGINX (inside an isolated Docker
+    network where port 8000 is never publicly exposed), so ``request.client.host`` may
+    already be rewritten to the visitor's public IP while ``X-Forwarded-For`` / ``X-Real-IP``
+    were injected by NGINX. We therefore validate the Cloudflare Ray ID format as well.
     """
+    cf_ray = (request.headers.get("cf-ray") or "").strip()
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if not (cf_ray and cf_ip):
+        return False
+
     client_host = request.client.host if request.client else None
-    has_cf_headers = bool(request.headers.get("cf-ray") and request.headers.get("cf-connecting-ip"))
-    return has_cf_headers and is_private_ip(client_host)
+    if is_private_ip(client_host):
+        return True
+
+    # Behind uvicorn --proxy-headers: NGINX sets X-Real-IP / X-Forwarded-For and Cloudflare sets a valid CF-Ray
+    has_proxy_hdr = bool(request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip"))
+    return has_proxy_hdr and bool(CF_RAY_PATTERN.match(cf_ray))
 
 
 def extract_geo_from_request(request: Request) -> GeoInfo:

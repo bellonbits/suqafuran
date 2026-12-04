@@ -91,8 +91,8 @@ async def logging_middleware(request: Request, call_next):
         try:
             from app.modules.analytics.middleware import refresh_live_gauges_from_redis
             refresh_live_gauges_from_redis()
-        except Exception:
-            pass
+        except Exception as _me:
+            logger.warning("refresh_live_gauges_failed", error=str(_me))
     try:
         response = await call_next(request)
     except Exception as e:
@@ -109,8 +109,8 @@ async def logging_middleware(request: Request, call_next):
             response.status_code,
             response.headers.get("content-length"),
         )
-    except Exception:
-        pass
+    except Exception as _te:
+        logger.warning("capture_http_telemetry_failed", error=str(_te))
         
     # Standard request logging
     logger.info(
