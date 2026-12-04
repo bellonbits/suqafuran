@@ -124,8 +124,21 @@ docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d loki
    npx cap sync ios
    ```
 
-### 5.4 Secure Admin Access to Grafana & Prometheus (SSH Tunnel Only)
-Grafana (`127.0.0.1:3001`) and Prometheus (`127.0.0.1:9090`) are intentionally bound to loopback only — never expose them publicly without a Zero Trust Access gateway.
+### 5.4 Secure Admin Access to Grafana (Cloudflare Tunnel or SSH Tunnel)
+Grafana (`127.0.0.1:3001`) and Prometheus (`127.0.0.1:9090`) are intentionally bound to loopback only — never expose them directly on public ports.
+
+#### Multi-Admin Browser Access via Cloudflare Tunnel (`https://monitor.suqafuran.com`)
+1. In **Cloudflare Zero Trust → Networks → Tunnels**, create a Cloudflared tunnel (`suqafuran-monitoring`), copy the tunnel token, and add a Public Hostname:
+   - Subdomain: `monitor`, Domain: `suqafuran.com`
+   - Service: `HTTP` → `grafana:3000`
+2. In **Cloudflare Zero Trust → Access → Applications**, create a **Self-hosted** application for `monitor.suqafuran.com` with an **Allow** policy restricted to your authorized admin email addresses.
+3. Add `CLOUDFLARE_TUNNEL_TOKEN=<token>` and a strong `GRAFANA_ADMIN_PASSWORD` to `~/suqafuran/.env`, then start the tunnel:
+   ```bash
+   docker compose --profile tunnel up -d cloudflared grafana
+   ```
+4. Inside Grafana (**Administration → Users and access → Users**), create an individual account (`Viewer` or `Admin`) for each administrator.
+
+#### Direct SSH Tunnel (Fallback / Prometheus Access)
 
 ```bash
 ssh -i ~/.ssh/id_rsa -L 9090:127.0.0.1:9090 -L 3001:127.0.0.1:3001 root@165.22.13.173

@@ -430,6 +430,11 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-SuqafuranMetrics2026!}
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:-monitor.suqafuran.com}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-https://monitor.suqafuran.com/}
+      GF_SECURITY_COOKIE_SECURE: ${GRAFANA_COOKIE_SECURE:-true}
+      GF_SECURITY_COOKIE_SAMESITE: "lax"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_SMTP_ENABLED: "true"
       GF_SMTP_HOST: "${SMTP_HOST:-mail.privateemail.com}:${SMTP_PORT:-465}"
@@ -482,6 +487,18 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    networks:
+      - suqafuran-network
+    restart: unless-stopped
+
+  # Cloudflare Tunnel (Zero-Trust HTTPS access to Grafana at https://monitor.suqafuran.com without opening public ports)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: suqafuran-cloudflared
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - grafana
     networks:
       - suqafuran-network
     restart: unless-stopped
