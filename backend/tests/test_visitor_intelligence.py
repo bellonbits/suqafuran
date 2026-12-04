@@ -831,5 +831,60 @@ class TestMonitoringConfigIntegrity(unittest.TestCase):
         self.assertGreaterEqual(total_rules, 10)
 
 
+class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
+    def test_server_side_capture_populates_views_searches_auth_and_gauges(self):
+        from app.core.metrics import ACTIVE_SESSIONS_GAUGE, ACTIVE_VISITORS_GAUGE
+        from app.modules.analytics import middleware as vi_mw
+
+        # Execute telemetry synchronously in-test
+        with patch.object(vi_mw._TELEMETRY_EXECUTOR, "submit", lambda fn, *a, **kw: fn(*a, **kw)):
+            base_headers = {
+                "user-agent": "Mozilla/5.0 (Linux; Android 14) Mobile Chrome/126.0",
+                "cf-ray": "abc123-NBO",
+                "cf-connecting-ip": "41.90.10.22",
+                "cf-ipcountry": "KE",
+                "cf-ipcity": "Nairobi",
+            }
+
+            def _req(method: str, path: str, query: Optional[Dict[str, str]] = None, extra_headers: Optional[Dict[str, str]] = None):
+                hdrs = dict(base_headers)
+                if extra_headers:
+                    hdrs.update(extra_headers)
+                return SimpleNamespace(
+                    method=method,
+                    url=SimpleNamespace(path=path),
+                    query_params=query or {},
+                    headers=hdrs,
+                    client=SimpleNamespace(host="172.18.0.2"),
+                )
+
+            # 1. Legacy/existing client views product, searches with zero results, signs up & verifies OTP
+            vi_mw.capture_http_telemetry(_req("GET", "/api/v1/listings/404"), 200)
+            vi_mw.record_server_search(_req("GET", "/api/v1/listings/search", {"q": "iPhone 16 Pro"}), query="iPhone 16 Pro", results_count=0)
+            vi_mw.capture_http_telemetry(_req("POST", "/api/v1/auth/signup-phone"), 200)
+            vi_mw.capture_http_telemetry(_req("POST", "/api/v1/auth/verify-phone-otp"), 200)
+            # 2. Updated client (X-VI-Client: 1) browsing must NOT duplicate page_view/view_item
+            vi_mw.capture_http_telemetry(_req("GET", "/api/v1/listings/405", extra_headers={"x-vi-client": "1"}), 200)
+
+        with Session(self.test_engine) as db:
+            ev_names = [r[0] for r in db.execute(text("SELECT event_name FROM visitor_analytics_event")).all()]
+            self.assertIn("view_item", ev_names)
+            self.assertIn("search_no_results", ev_names)
+            self.assertIn("sign_up_started", ev_names)
+            self.assertIn("verification_completed", ev_names)
+            self.assertIn("sign_up_completed", ev_names)
+            # Listing 405 was skipped because X-VI-Client: 1 was present
+            listing_ids = [r[0] for r in db.execute(text("SELECT listing_id FROM visitor_analytics_event WHERE listing_id IS NOT NULL")).all()]
+            self.assertEqual(listing_ids, [404])
+
+            search_rows = db.execute(text("SELECT query_normalized, is_zero_result, country FROM analytics_search_log")).all()
+            self.assertEqual(search_rows, [("iphone 16 pro", 1, "Kenya")])
+
+        # 3. Verify /metrics live gauge refresh reads directly from Redis
+        vi_mw.refresh_live_gauges_from_redis()
+        self.assertEqual(ACTIVE_SESSIONS_GAUGE._value.get(), 1.0)
+        self.assertEqual(ACTIVE_VISITORS_GAUGE.labels(platform="web")._value.get(), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

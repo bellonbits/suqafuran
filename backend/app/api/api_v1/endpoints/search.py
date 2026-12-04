@@ -193,6 +193,19 @@ def search_listings(
     # Sort to put featured at top
     results.sort(key=lambda x: not x["is_featured"])
 
+    # Record authoritative search result count into Visitor Intelligence
+    if q and q.strip():
+        try:
+            from app.modules.analytics.middleware import record_server_search
+            record_server_search(
+                request,
+                query=q.strip(),
+                results_count=len(results),
+                category=str(category_id) if category_id else None,
+            )
+        except Exception:
+            pass
+
     return results
 
 
@@ -351,6 +364,7 @@ def parse_intelligent_query(
 @router.get("/search/universal")
 def search_universal(
     *,
+    request: Request,
     db: Session = Depends(deps.get_db),
     q: str = Query(..., min_length=1, max_length=100),
     limit: int = Query(6, ge=1, le=20),
@@ -446,6 +460,17 @@ def search_universal(
         }
         for c in cats
     ]
+
+    # Record authoritative universal search into Visitor Intelligence
+    try:
+        from app.modules.analytics.middleware import record_server_search
+        record_server_search(
+            request,
+            query=clean_q,
+            results_count=len(products) + len(shops),
+        )
+    except Exception:
+        pass
 
     return {
         "query": clean_q,

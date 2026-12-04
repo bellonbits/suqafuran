@@ -103,6 +103,26 @@ api.interceptors.request.use(
             config.headers['X-Device-Fingerprint'] = btoa(JSON.stringify(fingerprintData));
         }
 
+        // Attach Visitor Intelligence session headers so server-side & client-side telemetry unify cleanly
+        try {
+            const rawSess = sessionStorage.getItem('suqafuran_vi_session');
+            const anonId = localStorage.getItem('suqafuran_vi_anon_id');
+            config.headers['X-VI-Client'] = '1';
+            if (anonId) config.headers['X-VI-Anon-Id'] = anonId;
+            if (rawSess) {
+                const parsed = JSON.parse(rawSess);
+                if (parsed?.id) config.headers['X-VI-Session-Id'] = parsed.id;
+            }
+            if (isCapacitorApp()) {
+                const ua = navigator.userAgent.toLowerCase();
+                config.headers['X-Platform'] = (ua.includes('iphone') || ua.includes('ipad')) ? 'ios' : 'android';
+            } else {
+                config.headers['X-Platform'] = 'web';
+            }
+        } catch {
+            // Non-blocking
+        }
+
         // CF-Challenge-Bypass for Capacitor/mobile only (browser already handles Sec-Fetch-* automatically)
         if (isCapacitorApp()) {
             config.headers['CF-Challenge-Bypass'] = 'mobile-app';

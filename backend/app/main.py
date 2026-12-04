@@ -87,6 +87,12 @@ async def logging_middleware(request: Request, call_next):
     )
     
     start_time = time.perf_counter()
+    if request.url.path == "/metrics":
+        try:
+            from app.modules.analytics.middleware import refresh_live_gauges_from_redis
+            refresh_live_gauges_from_redis()
+        except Exception:
+            pass
     try:
         response = await call_next(request)
     except Exception as e:
@@ -94,6 +100,17 @@ async def logging_middleware(request: Request, call_next):
         raise e
     finally:
         process_time = time.perf_counter() - start_time
+
+    # Non-blocking Visitor Intelligence auto-capture for all public Web/Android/iOS traffic
+    try:
+        from app.modules.analytics.middleware import capture_http_telemetry
+        capture_http_telemetry(
+            request,
+            response.status_code,
+            response.headers.get("content-length"),
+        )
+    except Exception:
+        pass
         
     # Standard request logging
     logger.info(

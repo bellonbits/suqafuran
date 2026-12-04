@@ -153,6 +153,68 @@ async def track_activity(
                 print(f"Error saving activity: {e}")
 
         background_tasks.add_task(save_activity)
+
+        # Bridge legacy client activity events into Visitor Intelligence (when new SDK header absent)
+        if request.headers.get("x-vi-client") != "1":
+            try:
+                from datetime import timezone as _tz
+                import uuid as _uuid
+                from app.modules.analytics.event_processor import extract_request_context, persist_events_batch
+                from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+                from app.modules.analytics.schemas import AnalyticsEventIn
+
+                _action = str(data.get("action_type", "")).strip().lower()
+                _map = {
+                    "page_view": "page_view",
+                    "view_listing": "view_item",
+                    "view_item": "view_item",
+                    "search": "search_results",
+                    "add_to_cart": "add_to_cart",
+                    "begin_checkout": "begin_checkout",
+                    "purchase": "purchase",
+                    "signup": "sign_up_completed",
+                    "signup_started": "sign_up_started",
+                    "signup_method_selected": "account_type_selected",
+                    "signup_form_submitted": "registration_details_submitted",
+                    "signup_otp_sent": "verification_delivered",
+                    "signup_error": "verification_failed",
+                    "contact_seller": "contact_seller",
+                }
+                _mapped = _map.get(_action)
+                if _mapped:
+                    _geo, _dev, _os, _br, _bot = extract_request_context(request)
+                    if not _bot:
+                        _anon, _sess = _derive_pseudonymous_ids(request, user_id)
+                        _plat = _detect_platform(request, _os)
+                        _props = dict(data.get("metadata") or {}) if isinstance(data.get("metadata"), dict) else {}
+                        if data.get("search_query"):
+                            _props["query"] = str(data.get("search_query"))[:200]
+                        if data.get("resource_id") is not None:
+                            _props["listing_id"] = data.get("resource_id")
+                        _ev = AnalyticsEventIn(
+                            event_id=str(_uuid.uuid4()),
+                            event_name=_mapped,
+                            session_id=_sess,
+                            anonymous_id=_anon,
+                            user_id=user_id,
+                            platform=_plat,
+                            timestamp=datetime.now(_tz.utc),
+                            page_url=str(data.get("page_url") or "/")[:500],
+                            referrer=str(data.get("referrer"))[:500] if data.get("referrer") else None,
+                            event_properties=_props,
+                        )
+                        background_tasks.add_task(
+                            persist_events_batch,
+                            [_ev],
+                            authenticated_user_id=user_id,
+                            geo=_geo,
+                            device_type=_dev,
+                            os_name=_os,
+                            browser_name=_br,
+                        )
+            except Exception:
+                pass
+
         return {"status": "received"}
 
     except Exception as e:

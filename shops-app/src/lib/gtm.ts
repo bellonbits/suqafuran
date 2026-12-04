@@ -416,6 +416,11 @@ export function trackGenerateLead(params: {
     seller_id: params.seller_id ? String(params.seller_id) : undefined,
     items_count: params.items_count ?? 1,
   });
+  visitorIntelligence.track('contact_seller', {
+    contact_method: params.lead_source || 'checkout_inquiry',
+    shop_id: params.seller_id,
+    value: Number(params.value || 0),
+  });
 }
 
 export type AuthFunnelStage =
@@ -480,6 +485,11 @@ export function trackStartChat(item: {
     item_name: item.item_name || '',
     seller_id: item.seller_id ? String(item.seller_id) : '',
   });
+  visitorIntelligence.track('contact_seller', {
+    contact_method: 'chat',
+    listing_id: item.item_id,
+    shop_id: item.seller_id,
+  });
 }
 
 export function trackSendMessage(params: {
@@ -493,6 +503,13 @@ export function trackSendMessage(params: {
     conversation_id: String(params.conversation_id),
     item_id: params.item_id ? String(params.item_id) : undefined,
   });
+  if (params.sender_role === 'buyer') {
+    visitorIntelligence.track('contact_seller', {
+      contact_method: 'message',
+      listing_id: params.item_id,
+      conversation_id: params.conversation_id,
+    });
+  }
 }
 
 export function trackContactSeller(params: {

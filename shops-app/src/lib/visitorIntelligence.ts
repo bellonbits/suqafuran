@@ -216,6 +216,17 @@ class VisitorIntelligenceClient {
     }
   }
 
+  getTelemetryHeaders(): Record<string, string> {
+    if (typeof window === 'undefined') return {};
+    if (!this.initialized) this.init();
+    return {
+      'X-VI-Client': '1',
+      'X-VI-Session-Id': this.sessionId,
+      'X-VI-Anon-Id': this.anonymousId,
+      'X-Platform': this.platform,
+    };
+  }
+
   track(
     eventName: StandardEventName,
     properties: Record<string, unknown> = {},

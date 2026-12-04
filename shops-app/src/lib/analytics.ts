@@ -7,6 +7,7 @@
  */
 
 import { pushDataLayer } from './gtm';
+import { visitorIntelligence, type StandardEventName } from './visitorIntelligence';
 export * from './gtm';
 
 type MixpanelLike = {
@@ -61,12 +62,36 @@ export function resetAnalytics() {
   });
 }
 
+const VI_EVENT_ALIASES: Record<string, StandardEventName> = {
+  page_view: 'page_view',
+  view_category: 'view_category',
+  search: 'search',
+  view_item: 'view_item',
+  listing_viewed: 'listing_viewed',
+  favorite_item: 'favorite_item',
+  share_item: 'share_item',
+  contact_seller: 'contact_seller',
+  add_to_cart: 'add_to_cart',
+  begin_checkout: 'begin_checkout',
+  purchase: 'purchase',
+  sign_up_started: 'sign_up_started',
+  sign_up_completed: 'sign_up_completed',
+  login: 'login',
+  shop_created: 'shop_created',
+  listing_created: 'listing_created',
+  listing_published: 'listing_published',
+};
+
 export function trackEvent(event: string, props?: Record<string, unknown>) {
   getMixpanel()?.track(event, props);
   pushDataLayer({
     event,
     ...props,
   });
+  const mapped = VI_EVENT_ALIASES[event.toLowerCase()];
+  if (mapped) {
+    visitorIntelligence.track(mapped, props || {});
+  }
 }
 
 /**
