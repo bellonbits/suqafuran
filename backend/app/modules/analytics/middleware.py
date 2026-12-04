@@ -27,7 +27,12 @@ from fastapi import Request
 from jose import jwt
 
 from app.core.config import settings
-from app.core.metrics import ACTIVE_SESSIONS_GAUGE, ACTIVE_VISITORS_GAUGE
+from app.core.metrics import (
+    ACTIVE_ANONYMOUS_VISITORS_GAUGE,
+    ACTIVE_REGISTERED_VISITORS_GAUGE,
+    ACTIVE_SESSIONS_GAUGE,
+    ACTIVE_VISITORS_GAUGE,
+)
 from app.modules.analytics.event_processor import persist_events_batch
 from app.modules.analytics.geoip import GeoInfo, extract_geo_from_request, parse_user_agent
 from app.modules.analytics.schemas import AnalyticsEventIn
@@ -94,6 +99,8 @@ def refresh_live_gauges_from_redis() -> None:
     try:
         snap = session_manager.get_live_snapshot()
         ACTIVE_SESSIONS_GAUGE.set(snap["active_sessions"])
+        ACTIVE_REGISTERED_VISITORS_GAUGE.set(snap["registered_visitors"])
+        ACTIVE_ANONYMOUS_VISITORS_GAUGE.set(snap["anonymous_visitors"])
         for plat in ("web", "android", "ios"):
             ACTIVE_VISITORS_GAUGE.labels(platform=plat).set(snap["by_platform"].get(plat, 0))
     except Exception:
@@ -457,9 +464,54 @@ def capture_http_telemetry(
                     page_url="/shops" if "shops" in path else "/categories",
                 )
             )
+        elif path == "/api/v1/listings/me" or path.startswith("/api/v1/seller"):
+            events.append(
+                _make_event(
+                    "page_view",
+                    {"section": "seller_dashboard", "source": "server"},
+                    dedup_key=f"member:seller:{bucket_60s}",
+                    page_url="/seller/dashboard",
+                )
+            )
+        elif path.startswith("/api/v1/orders") or path.startswith("/api/v1/deals"):
+            events.append(
+                _make_event(
+                    "page_view",
+                    {"section": "orders", "source": "server"},
+                    dedup_key=f"member:orders:{bucket_60s}",
+                    page_url="/orders",
+                )
+            )
+        elif path.startswith("/api/v1/favorites"):
+            events.append(
+                _make_event(
+                    "page_view",
+                    {"section": "favorites", "source": "server"},
+                    dedup_key=f"member:favorites:{bucket_60s}",
+                    page_url="/favorites",
+                )
+            )
+        elif path.startswith("/api/v1/cart"):
+            events.append(
+                _make_event(
+                    "page_view",
+                    {"section": "cart", "source": "server"},
+                    dedup_key=f"member:cart:{bucket_60s}",
+                    page_url="/cart",
+                )
+            )
+        elif path.startswith("/api/v1/wallet") or path.startswith("/api/v1/subscriptions"):
+            events.append(
+                _make_event(
+                    "page_view",
+                    {"section": "account_billing", "source": "server"},
+                    dedup_key=f"member:billing:{bucket_60s}",
+                    page_url="/account/billing",
+                )
+            )
         else:
-            # Any other active visitor API call (e.g., messages, cart, orders, profile, banners, deals)
-            # keeps the visitor's 5-min Redis live session & analytics_session active (1x per 60s)
+            # Any other active visitor/member API call (e.g., messages polling, banners, profile)
+            # keeps the 5-min Redis live session & analytics_session active (1x per 60s)
             events.append(
                 _make_event(
                     "heartbeat",

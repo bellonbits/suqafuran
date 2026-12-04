@@ -909,9 +909,12 @@ class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
             self.assertEqual(search_rows, [("iphone 16 pro", 1, "Kenya")])
 
         # 3. Verify /metrics live gauge refresh reads directly from Redis (2 sessions: member 88 + anonymous visitor)
+        from app.core.metrics import ACTIVE_ANONYMOUS_VISITORS_GAUGE, ACTIVE_REGISTERED_VISITORS_GAUGE
         vi_mw.refresh_live_gauges_from_redis()
         self.assertEqual(ACTIVE_SESSIONS_GAUGE._value.get(), 2.0)
         self.assertEqual(ACTIVE_VISITORS_GAUGE.labels(platform="web")._value.get(), 2.0)
+        self.assertEqual(ACTIVE_REGISTERED_VISITORS_GAUGE._value.get(), 1.0)
+        self.assertEqual(ACTIVE_ANONYMOUS_VISITORS_GAUGE._value.get(), 1.0)
 
 
 if __name__ == "__main__":

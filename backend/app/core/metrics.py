@@ -56,6 +56,16 @@ ACTIVE_SESSIONS_GAUGE = Gauge(
     "Currently active visitor sessions within the configured inactivity window"
 )
 
+ACTIVE_REGISTERED_VISITORS_GAUGE = Gauge(
+    "suqafuran_active_registered_visitors",
+    "Currently active logged-in registered members within the configured inactivity window"
+)
+
+ACTIVE_ANONYMOUS_VISITORS_GAUGE = Gauge(
+    "suqafuran_active_anonymous_visitors",
+    "Currently active anonymous guest visitors within the configured inactivity window"
+)
+
 ANALYTICS_EVENTS_TOTAL = Counter(
     "suqafuran_analytics_events_total",
     "Total validated visitor intelligence events ingested",
