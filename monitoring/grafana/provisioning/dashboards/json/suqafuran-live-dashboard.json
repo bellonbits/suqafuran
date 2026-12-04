@@ -387,6 +387,31 @@
       ],
       "title": "Backend CPU Utilization (%)",
       "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 31 },
+      "id": 104,
+      "panels": [],
+      "title": "Live Prometheus & Grafana Alerts",
+      "type": "row"
+    },
+    {
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 32 },
+      "id": 13,
+      "options": {
+        "alertInstanceLabelFilter": "",
+        "alertName": "",
+        "dashboardAlerts": false,
+        "groupBy": [],
+        "groupMode": "default",
+        "maxItems": 20,
+        "sortOrder": 1,
+        "stateFilter": { "error": true, "firing": true, "noData": true, "normal": true, "pending": true },
+        "viewMode": "list"
+      },
+      "title": "Suqafuran Active & Monitored Alerts",
+      "type": "alertlist"
     }
   ],
   "refresh": "15s",

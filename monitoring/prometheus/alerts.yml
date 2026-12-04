@@ -1,56 +1,63 @@
 groups:
-- name: suqafuran_alerts
-  rules:
-  - alert: HighApiLatency
-    expr: http_request_duration_seconds_sum / http_request_duration_seconds_count > 1
-    for: 5m
-    labels:
-      severity: warning
-    annotations:
-      summary: "High API Latency detected"
-      description: "Average API response time is > 1s for the last 5 minutes."
+  - name: suqafuran_alerts
+    rules:
+      - alert: SuqafuranBackendDown
+        expr: up{job="suqafuran-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          summary: "Suqafuran API backend is DOWN"
+          description: "Prometheus cannot scrape backend:8000/metrics for over 1 minute."
 
-  - alert: ApiErrorRateHigh
-    expr: rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]) / rate(http_request_duration_seconds_count[5m]) > 0.05
-    for: 2m
-    labels:
-      severity: critical
-    annotations:
-      summary: "High 5xx Error Rate"
-      description: "More than 5% of requests are failing with 5xx errors."
+      - alert: HighApi5xxErrorRate
+        expr: (sum(rate(http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          summary: "High API 5xx Error Rate (>5%)"
+          description: "More than 5% of Suqafuran API requests returned 5xx errors over the last 5 minutes."
 
-  - alert: DatabaseDown
-    expr: suqafuran_health_status{service="db"} == 0
-    for: 1m
-    labels:
-      severity: critical
-    annotations:
-      summary: "Database unreachable"
-      description: "FastAPI health check reports database is down."
+      - alert: HighApiLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le)) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          summary: "High API p95 Latency (>1.5s)"
+          description: "95th percentile API response time exceeded 1.5 seconds for 5 minutes."
 
-  - alert: RedisDown
-    expr: suqafuran_health_status{service="redis"} == 0
-    for: 1m
-    labels:
-      severity: critical
-    annotations:
-      summary: "Redis unreachable"
-      description: "FastAPI health check reports Redis is down."
+      - alert: AuthSignupErrorsSpike
+        expr: sum(increase(http_requests_total{handler=~"/api/v1/auth/.*",status=~"4xx|5xx"}[5m])) > 10
+        for: 2m
+        labels:
+          severity: warning
+          service: auth
+        annotations:
+          summary: "Spike in Registration / Auth Errors"
+          description: "More than 10 failed auth/signup requests in the last 5 minutes. Check OTP delivery or rate limits."
 
-  - alert: FraudSpike
-    expr: rate(suqafuran_fraud_events_total[5m]) > 0.5
-    for: 1m
-    labels:
-      severity: warning
-    annotations:
-      summary: "High Fraud Detection Rate"
-      description: "System is detecting more than 30 fraud events per minute."
+      - alert: HighBackendMemoryUsage
+        expr: process_resident_memory_bytes{job="suqafuran-api"} > 1073741824
+        for: 5m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          summary: "Backend Memory Usage > 1 GB"
+          description: "FastAPI backend RSS memory has stayed above 1 GB for 5 minutes."
 
-  - alert: CeleryQueueBacklog
-    expr: celery_queue_length > 100
-    for: 5m
-    labels:
-      severity: warning
-    annotations:
-      summary: "Celery Queue Backlog"
-      description: "There are more than 100 pending tasks in the queue."
+      - alert: FraudEventsSpike
+        expr: rate(suqafuran_fraud_events_total[5m]) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          service: trust
+        annotations:
+          summary: "High Fraud Detection Rate"
+          description: "System is detecting more than 30 fraud events per minute."
+

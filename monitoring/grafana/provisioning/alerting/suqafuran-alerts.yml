@@ -1,0 +1,162 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Suqafuran Prometheus Alerts
+    folder: Suqafuran Alerts
+    interval: 1m
+    rules:
+      - uid: sqf_backend_down
+        title: Suqafuran API Backend Down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: up{job="suqafuran-api"}
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+              refId: C
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Suqafuran API backend is unreachable"
+          description: "Prometheus scrape of backend:8000/metrics returned 0 or no data for over 1 minute."
+        labels:
+          severity: critical
+          service: backend
+
+      - uid: sqf_high_5xx_rate
+        title: High API 5xx Error Rate (>5%)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: (sum(rate(http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) * 100
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    params: [5]
+                    type: gt
+              refId: C
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "API 5xx Error Rate exceeded 5%"
+          description: "More than 5% of FastAPI requests failed with HTTP 5xx over the last 5 minutes."
+        labels:
+          severity: critical
+          service: backend
+
+      - uid: sqf_high_latency_p95
+        title: High API p95 Latency (>1.5s)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le))
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    params: [1.5]
+                    type: gt
+              refId: C
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "API p95 response latency exceeded 1.5s"
+          description: "95th percentile API response time has been above 1.5s for 5 minutes."
+        labels:
+          severity: warning
+          service: backend
+
+      - uid: sqf_auth_signup_errors
+        title: Registration & Auth Error Spike
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: sum(increase(http_requests_total{handler=~"/api/v1/auth/.*",status=~"4xx|5xx"}[5m]))
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    params: [10]
+                    type: gt
+              refId: C
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "Spike in Registration / Auth Errors"
+          description: "More than 10 failed auth or signup requests in 5 minutes. Check Email/SMS OTP delivery or rate limits."
+        labels:
+          severity: warning
+          service: auth
+
+      - uid: sqf_high_memory
+        title: Backend Memory Usage > 1 GB
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: process_resident_memory_bytes{job="suqafuran-api"} / 1048576
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    params: [1024]
+                    type: gt
+              refId: C
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Backend RAM exceeded 1024 MB"
+          description: "FastAPI backend RSS memory stayed above 1 GB for 5 minutes."
+        labels:
+          severity: warning
+          service: backend
