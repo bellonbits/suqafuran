@@ -438,7 +438,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'sign_up_started'), (2, 'account_type_selected'), (3, 'registration_details_submitted'), (4, 'verification_started'), (5, 'verification_delivered'), (6, 'verification_completed'), (7, 'verification_failed'), (8, 'profile_completed'), (9, 'sign_up_completed') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
+          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'sign_up_started'), (2, 'account_type_selected'), (3, 'registration_details_submitted'), (4, 'verification_started'), (5, 'verification_delivered'), (6, 'verification_completed'), (7, 'verification_failed'), (8, 'profile_completed'), (9, 'sign_up_completed') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN visitor_analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
           "refId": "A"
         }
       ],
@@ -478,7 +478,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'session_start'), (2, 'page_view'), (3, 'view_category'), (4, 'search_results'), (5, 'view_item'), (6, 'favorite_item'), (7, 'add_to_cart'), (8, 'contact_seller'), (9, 'begin_checkout'), (10, 'purchase') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
+          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'session_start'), (2, 'page_view'), (3, 'view_category'), (4, 'search_results'), (5, 'view_item'), (6, 'favorite_item'), (7, 'add_to_cart'), (8, 'contact_seller'), (9, 'begin_checkout'), (10, 'purchase') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN visitor_analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
           "refId": "A"
         }
       ],
@@ -531,7 +531,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'seller_registration_started'), (2, 'seller_registration_completed'), (3, 'shop_created'), (4, 'listing_created'), (5, 'listing_image_uploaded'), (6, 'listing_published'), (7, 'listing_viewed'), (8, 'contact_seller') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
+          "rawSql": "WITH stages(step_order, stage_name) AS ( VALUES (1, 'seller_registration_started'), (2, 'seller_registration_completed'), (3, 'shop_created'), (4, 'listing_created'), (5, 'listing_image_uploaded'), (6, 'listing_published'), (7, 'listing_viewed'), (8, 'contact_seller') ) SELECT s.step_order, s.stage_name, COUNT(DISTINCT e.session_id) AS sessions, COUNT(e.event_id) AS total_events FROM stages s LEFT JOIN visitor_analytics_event e ON e.event_name = s.stage_name AND e.is_test = FALSE AND $__timeFilter(e.occurred_at) GROUP BY s.step_order, s.stage_name ORDER BY s.step_order ASC",
           "refId": "A"
         }
       ],

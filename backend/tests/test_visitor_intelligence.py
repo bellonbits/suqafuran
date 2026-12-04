@@ -815,6 +815,9 @@ class TestMonitoringConfigIntegrity(unittest.TestCase):
                 for target in panel.get("targets", []):
                     expr = target.get("expr", "")
                     self.assertNotIn("\\", expr, f"Backslash escape risk in PromQL ({fp}): {expr}")
+                    raw_sql = target.get("rawSql", "")
+                    # Never query legacy subscription_features analytics_event table
+                    self.assertNotRegex(raw_sql, r"(?<!visitor_)analytics_event\b", f"Legacy table in {fp}")
 
     def test_prometheus_and_grafana_alert_rules_parse(self):
         prom_alerts = yaml.safe_load((self.REPO_ROOT / "monitoring/prometheus/alerts.yml").read_text())
