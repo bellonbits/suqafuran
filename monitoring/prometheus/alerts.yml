@@ -41,6 +41,16 @@ groups:
           summary: "Spike in Registration / Auth Errors"
           description: "More than 10 failed auth/signup requests in the last 5 minutes. Check OTP delivery or rate limits."
 
+      - alert: AuthOtpLatencyHigh
+        expr: (sum(rate(http_request_duration_seconds_sum{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])) / clamp_min(sum(rate(http_request_duration_seconds_count{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])), 0.0001)) > 3
+        for: 3m
+        labels:
+          severity: warning
+          service: auth
+        annotations:
+          summary: "Slow OTP Dispatch (>3s)"
+          description: "Email (Resend) or SMS (Africa's Talking) signup OTP endpoints averaged > 3 seconds over 5 minutes, risking visitor drop-off."
+
       - alert: HighBackendMemoryUsage
         expr: process_resident_memory_bytes{job="suqafuran-api"} > 1073741824
         for: 5m
