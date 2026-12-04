@@ -289,7 +289,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(increase(http_requests_total{handler=~\"/api/v1/listings/(\\{id\\})?\",method=\"GET\",status=\"2xx\"}[5m]))",
+          "expr": "sum(increase(http_requests_total{handler=~\"/api/v1/listings/.*\",method=\"GET\",status=\"2xx\"}[5m]))",
           "legendFormat": "Browse / Product Views",
           "refId": "A"
         },
