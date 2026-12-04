@@ -1,5 +1,5 @@
 groups:
-  - name: suqafuran_alerts
+  - name: suqafuran_infrastructure_alerts
     rules:
       - alert: SuqafuranBackendDown
         expr: up{job="suqafuran-api"} == 0
@@ -19,7 +19,7 @@ groups:
           service: backend
         annotations:
           summary: "High API 5xx Error Rate (>5%)"
-          description: "More than 5% of Suqafuran API requests returned 5xx errors over the last 5 minutes."
+          description: "More than 5% of Suqafuran API requests returned HTTP 5xx over the last 5 minutes."
 
       - alert: HighApiLatencyP95
         expr: histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le)) > 1.5
@@ -29,8 +29,60 @@ groups:
           service: backend
         annotations:
           summary: "High API p95 Latency (>1.5s)"
-          description: "95th percentile API response time exceeded 1.5 seconds for 5 minutes."
+          description: "95th percentile API response latency exceeded 1.5 seconds for 5 minutes."
 
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "Redis Cache / Broker is DOWN"
+          description: "Redis exporter reports redis_up == 0 for over 1 minute. OTP sessions and Celery queues are impacted."
+
+      - alert: CeleryTaskFailuresSpike
+        expr: sum(increase(suqafuran_celery_task_failures_total[10m])) > 5
+        for: 2m
+        labels:
+          severity: warning
+          service: celery
+        annotations:
+          summary: "Excessive Celery Task Failures"
+          description: "More than 5 Celery background task failures occurred in the last 10 minutes."
+
+      - alert: HostMemoryExhaustion
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: critical
+          service: host
+        annotations:
+          summary: "Server RAM Exhaustion (>90%)"
+          description: "Ubuntu host memory utilization exceeded 90% for 5 minutes."
+
+      - alert: HostDiskExhaustion
+        expr: (1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100 > 88
+        for: 10m
+        labels:
+          severity: critical
+          service: host
+        annotations:
+          summary: "Server Disk Space Exhaustion (>88%)"
+          description: "Root filesystem utilization exceeded 88% for 10 minutes."
+
+      - alert: HighBackendMemoryUsage
+        expr: process_resident_memory_bytes{job="suqafuran-api"} > 1073741824
+        for: 5m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          summary: "Backend Process RAM > 1 GB"
+          description: "FastAPI backend RSS memory stayed above 1 GB for 5 minutes."
+
+  - name: suqafuran_business_and_conversion_alerts
+    rules:
       - alert: AuthSignupErrorsSpike
         expr: sum(increase(http_requests_total{handler=~"/api/v1/auth/.*",status=~"4xx|5xx"}[5m])) > 10
         for: 2m
@@ -38,8 +90,18 @@ groups:
           severity: warning
           service: auth
         annotations:
-          summary: "Spike in Registration / Auth Errors"
-          description: "More than 10 failed auth/signup requests in the last 5 minutes. Check OTP delivery or rate limits."
+          summary: "Sudden Registration / Auth Error Spike"
+          description: "More than 10 failed auth or signup requests in 5 minutes. Check OTP providers or rate limits."
+
+      - alert: VerificationFailureSpike
+        expr: sum(increase(suqafuran_verification_events_total{outcome="failed"}[10m])) > 8
+        for: 2m
+        labels:
+          severity: warning
+          service: auth
+        annotations:
+          summary: "OTP Verification Failure Spike"
+          description: "More than 8 verification_failed events recorded in 10 minutes."
 
       - alert: AuthOtpLatencyHigh
         expr: (sum(rate(http_request_duration_seconds_sum{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])) / clamp_min(sum(rate(http_request_duration_seconds_count{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])), 0.0001)) > 3
@@ -49,17 +111,27 @@ groups:
           service: auth
         annotations:
           summary: "Slow OTP Dispatch (>3s)"
-          description: "Email (Resend) or SMS (Africa's Talking) signup OTP endpoints averaged > 3 seconds over 5 minutes, risking visitor drop-off."
+          description: "Email (Resend) or SMS (Africa's Talking) OTP dispatch averaged >3s for 3 minutes."
 
-      - alert: HighBackendMemoryUsage
-        expr: process_resident_memory_bytes{job="suqafuran-api"} > 1073741824
+      - alert: ZeroResultSearchSpike
+        expr: sum(increase(suqafuran_zero_result_searches_total[15m])) > 20
         for: 5m
         labels:
           severity: warning
-          service: backend
+          service: search
         annotations:
-          summary: "Backend Memory Usage > 1 GB"
-          description: "FastAPI backend RSS memory has stayed above 1 GB for 5 minutes."
+          summary: "Sudden Increase in Zero-Result Searches"
+          description: "More than 20 zero-result searches in 15 minutes. Check search index health or missing inventory."
+
+      - alert: UnusualTrafficDrop
+        expr: sum(rate(http_requests_total{handler="/api/v1/listings/",status="2xx"}[15m])) == 0 and sum(rate(http_requests_total{handler="/api/v1/listings/",status="2xx"}[15m] offset 24h)) > 0.05
+        for: 15m
+        labels:
+          severity: warning
+          service: traffic
+        annotations:
+          summary: "Unusual Marketplace Traffic Drop"
+          description: "Zero listing traffic for 15 minutes compared to active traffic 24 hours ago. Check Cloudflare/DNS/cPanel."
 
       - alert: FraudEventsSpike
         expr: rate(suqafuran_fraud_events_total[5m]) > 0.5
@@ -70,4 +142,3 @@ groups:
         annotations:
           summary: "High Fraud Detection Rate"
           description: "System is detecting more than 30 fraud events per minute."
-

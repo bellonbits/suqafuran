@@ -1,0 +1,60 @@
+# Optional Extended Telemetry Stack (Loki + Grafana Alloy + Tempo + Postgres Exporter)
+# Run alongside the core stack ONLY when server RAM headroom permits (>= 4GB free):
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+# Note: The core docker-compose.yml already runs Prometheus, Grafana, Jaeger (OTLP :4317),
+# Node Exporter, and Redis Exporter with minimal memory footprint for the current droplet.
+
+services:
+  loki:
+    image: grafana/loki:3.1.1
+    container_name: suqafuran-loki
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    networks:
+      - suqafuran-network
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.6.0
+    container_name: suqafuran-tempo
+    command: [ "-config.file=/etc/tempo.yaml" ]
+    volumes:
+      - ./monitoring/tempo/tempo.yml:/etc/tempo.yaml:ro
+      - tempo_data:/tmp/tempo
+    networks:
+      - suqafuran-network
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: suqafuran-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+      - prometheus
+    networks:
+      - suqafuran-network
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: suqafuran-postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: "${DATABASE_URL}"
+      PG_EXPORTER_EXTEND_QUERY_PATH: ""
+    networks:
+      - suqafuran-network
+    restart: unless-stopped
+
+volumes:
+  loki_data:
+  tempo_data:

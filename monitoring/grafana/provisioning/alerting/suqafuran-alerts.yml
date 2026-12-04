@@ -2,7 +2,7 @@ apiVersion: 1
 
 groups:
   - orgId: 1
-    name: Suqafuran Prometheus Alerts
+    name: Suqafuran Infrastructure & Business Alerts
     folder: Suqafuran Alerts
     interval: 1m
     rules:
@@ -13,29 +13,17 @@ groups:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: up{job="suqafuran-api"}
-              instant: true
-              refId: A
+            model: { expr: 'up{job="suqafuran-api"}', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [1]
-                    type: lt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [1], type: lt } }], refId: C }
         noDataState: Alerting
         execErrState: Alerting
         for: 1m
         annotations:
           summary: "Suqafuran API backend is unreachable"
           description: "Prometheus scrape of backend:8000/metrics returned 0 or no data for over 1 minute."
-        labels:
-          severity: critical
-          service: backend
+        labels: { severity: critical, service: backend }
 
       - uid: sqf_high_5xx_rate
         title: High API 5xx Error Rate (>5%)
@@ -44,29 +32,17 @@ groups:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: (sum(rate(http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) * 100
-              instant: true
-              refId: A
+            model: { expr: '(sum(rate(http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.001)) * 100', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [5]
-                    type: gt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [5], type: gt } }], refId: C }
         noDataState: OK
         execErrState: Alerting
         for: 2m
         annotations:
           summary: "API 5xx Error Rate exceeded 5%"
           description: "More than 5% of FastAPI requests failed with HTTP 5xx over the last 5 minutes."
-        labels:
-          severity: critical
-          service: backend
+        labels: { severity: critical, service: backend }
 
       - uid: sqf_high_latency_p95
         title: High API p95 Latency (>1.5s)
@@ -75,29 +51,81 @@ groups:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le))
-              instant: true
-              refId: A
+            model: { expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_highr_seconds_bucket[5m])) by (le))', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [1.5]
-                    type: gt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [1.5], type: gt } }], refId: C }
         noDataState: OK
         execErrState: Alerting
         for: 5m
         annotations:
           summary: "API p95 response latency exceeded 1.5s"
-          description: "95th percentile API response time has been above 1.5s for 5 minutes."
-        labels:
-          severity: warning
-          service: backend
+          description: "95th percentile API response time stayed above 1.5s for 5 minutes."
+        labels: { severity: warning, service: backend }
+
+      - uid: sqf_redis_down
+        title: Redis Cache / Broker Outage
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: 'redis_up', instant: true, refId: A }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [1], type: lt } }], refId: C }
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: "Redis is unreachable"
+          description: "Redis exporter reported redis_up < 1 for 1 minute."
+        labels: { severity: critical, service: redis }
+
+      - uid: sqf_pg_connections_high
+        title: PostgreSQL Connections Near Limit (>=21 / 25)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: postgres
+            model:
+              rawQuery: true
+              format: table
+              rawSql: "SELECT COUNT(*)::float AS value FROM pg_stat_activity WHERE datname = current_database()"
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: B }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { params: [21], type: gte } }], refId: C }
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "Managed PostgreSQL connections approaching max_connections (25)"
+          description: "Active DB connections reached 21+ out of 25 budget or DB query failed."
+        labels: { severity: critical, service: postgres }
+
+      - uid: sqf_celery_failures
+        title: Excessive Celery Task Failures
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: 'sum(increase(suqafuran_celery_task_failures_total[10m]))', instant: true, refId: A }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [5], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "Celery background task failure spike"
+          description: "More than 5 Celery task failures in the last 10 minutes."
+        labels: { severity: warning, service: celery }
 
       - uid: sqf_auth_signup_errors
         title: Registration & Auth Error Spike
@@ -106,88 +134,90 @@ groups:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: sum(increase(http_requests_total{handler=~"/api/v1/auth/.*",status=~"4xx|5xx"}[5m]))
-              instant: true
-              refId: A
+            model: { expr: 'sum(increase(http_requests_total{handler=~"/api/v1/auth/.*",status=~"4xx|5xx"}[5m]))', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [10]
-                    type: gt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [10], type: gt } }], refId: C }
         noDataState: OK
         execErrState: Alerting
         for: 2m
         annotations:
           summary: "Spike in Registration / Auth Errors"
-          description: "More than 10 failed auth or signup requests in 5 minutes. Check Email/SMS OTP delivery or rate limits."
-        labels:
-          severity: warning
-          service: auth
+          description: "More than 10 failed auth/signup requests in 5 minutes."
+        labels: { severity: warning, service: auth }
 
-      - uid: sqf_auth_otp_slow
-        title: Slow OTP Dispatch (>3s)
+      - uid: sqf_verification_failure_spike
+        title: Verification Failure Spike
         condition: C
         data:
           - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
+            relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: sum(rate(http_request_duration_seconds_sum{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])) / clamp_min(sum(rate(http_request_duration_seconds_count{handler=~"/api/v1/auth/(signup|signup-phone|request-otp|request-phone-otp)"}[5m])), 0.0001)
-              instant: true
-              refId: A
+            model: { expr: 'sum(increase(suqafuran_verification_events_total{outcome="failed"}[10m]))', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [3]
-                    type: gt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [8], type: gt } }], refId: C }
         noDataState: OK
         execErrState: Alerting
-        for: 3m
+        for: 2m
         annotations:
-          summary: "Slow Email/SMS OTP Dispatch (>3s)"
-          description: "Signup OTP endpoints averaged >3s, increasing visitor abandonment during registration."
-        labels:
-          severity: warning
-          service: auth
+          summary: "OTP verification failures spiked"
+          description: "More than 8 verification_failed events in 10 minutes. Check Email/SMS delivery."
+        labels: { severity: warning, service: auth }
 
-      - uid: sqf_high_memory
-        title: Backend Memory Usage > 1 GB
+      - uid: sqf_zero_result_search_spike
+        title: Zero-Result Search Spike
         condition: C
         data:
           - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
+            relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: prometheus
-            model:
-              expr: process_resident_memory_bytes{job="suqafuran-api"} / 1048576
-              instant: true
-              refId: A
+            model: { expr: 'sum(increase(suqafuran_zero_result_searches_total[15m]))', instant: true, refId: A }
           - refId: C
             datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator:
-                    params: [1024]
-                    type: gt
-              refId: C
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [20], type: gt } }], refId: C }
         noDataState: OK
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: "Backend RAM exceeded 1024 MB"
-          description: "FastAPI backend RSS memory stayed above 1 GB for 5 minutes."
-        labels:
-          severity: warning
-          service: backend
+          summary: "High volume of zero-result searches (>20 in 15m)"
+          description: "Visitors are encountering excessive zero-result searches. Review Search Intelligence dashboard."
+        labels: { severity: warning, service: search }
+
+      - uid: sqf_host_ram_exhaustion
+        title: Host Memory Exhaustion (>90%)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: '(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100', instant: true, refId: A }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [90], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Host server memory exceeded 90%"
+          description: "Ubuntu host memory utilization exceeded 90% for 5 minutes."
+        labels: { severity: critical, service: host }
+
+      - uid: sqf_host_disk_exhaustion
+        title: Host Root Disk Exhaustion (>88%)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: '(1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100', instant: true, refId: A }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [88], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 10m
+        annotations:
+          summary: "Host root disk usage exceeded 88%"
+          description: "Root disk usage on kaalay exceeded 88% for 10 minutes."
+        labels: { severity: critical, service: host }

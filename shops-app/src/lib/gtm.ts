@@ -10,6 +10,8 @@
 export const GA4_MEASUREMENT_ID = 'G-G4CJHXZ34Y';
 export const GTM_CONTAINER_ID = 'GTM-PGPLCDG6';
 
+import { visitorIntelligence } from './visitorIntelligence';
+
 declare global {
   interface Window {
     dataLayer: Array<Record<string, unknown>>;
@@ -217,6 +219,10 @@ export function trackPageView(path?: string, title?: string) {
     page_path: currentPath,
     traffic_type: isInternal ? 'internal' : undefined,
   });
+
+  if (!isInternal) {
+    visitorIntelligence.track('page_view', { page_title: currentTitle }, { pageUrl: currentPath });
+  }
 }
 
 /* ==========================================================================
@@ -225,12 +231,22 @@ export function trackPageView(path?: string, title?: string) {
 
 export function trackSearch(query: string, resultsCount?: number, category?: string) {
   if (!query) return;
+  const cleanQuery = query.trim();
+  const count = resultsCount ?? 0;
   pushDataLayer({
     event: 'search',
-    search_term: query.trim(),
-    search_results_count: resultsCount ?? 0,
+    search_term: cleanQuery,
+    search_results_count: count,
     search_category: category || 'all',
   });
+  visitorIntelligence.track(
+    count === 0 ? 'search_no_results' : 'search_results',
+    {
+      query: cleanQuery,
+      results_count: count,
+      category: category || undefined,
+    }
+  );
 }
 
 export interface GtmListingItem {
@@ -258,6 +274,11 @@ export function trackViewItemList(listId: string, listName: string, items: GtmLi
         item_seller_id: item.seller_id ? String(item.seller_id) : undefined,
       })),
     },
+  });
+  visitorIntelligence.track('view_category', {
+    category: listName,
+    list_id: listId,
+    items_count: items.length,
   });
 }
 
@@ -308,6 +329,14 @@ export function trackViewItem(item: {
       ],
     },
   });
+  visitorIntelligence.track('view_item', {
+    listing_id: item.id,
+    item_name: item.name,
+    category: item.category || 'General',
+    price,
+    currency: item.currency || 'KES',
+    shop_id: item.seller_id,
+  });
 }
 
 export function trackSaveItem(item: {
@@ -325,6 +354,13 @@ export function trackSaveItem(item: {
     price: Number(item.price || 0),
     action: item.action,
   });
+  if (item.action === 'save') {
+    visitorIntelligence.track('favorite_item', {
+      listing_id: item.item_id,
+      category: item.item_category || 'General',
+      price: Number(item.price || 0),
+    });
+  }
 }
 
 export function trackAddToCart(item: {
@@ -355,6 +391,13 @@ export function trackAddToCart(item: {
         },
       ],
     },
+  });
+  visitorIntelligence.track('add_to_cart', {
+    listing_id: item.id,
+    category: item.category || 'General',
+    price,
+    quantity,
+    shop_id: item.seller_id,
   });
 }
 
@@ -406,6 +449,24 @@ export function trackAuthFunnel(
     funnel_stage: params?.stage,
     error_code: params?.error_code,
   });
+
+  const stageMap: Partial<Record<AuthFunnelStage, Parameters<typeof visitorIntelligence.track>[0]>> = {
+    signup_started: 'sign_up_started',
+    signup_method_selected: 'account_type_selected',
+    signup_form_submitted: 'registration_details_submitted',
+    signup_otp_sent: 'verification_delivered',
+    signup_otp_resent: 'verification_started',
+    signup_error: 'verification_failed',
+  };
+  const mapped = stageMap[stage];
+  if (mapped) {
+    visitorIntelligence.track(mapped, {
+      auth_method: params?.method,
+      auth_source: params?.source,
+      funnel_stage: params?.stage,
+      error_code: params?.error_code,
+    });
+  }
 }
 
 export function trackStartChat(item: {
@@ -445,6 +506,11 @@ export function trackContactSeller(params: {
     item_id: String(params.item_id),
     seller_id: params.seller_id ? String(params.seller_id) : undefined,
   });
+  visitorIntelligence.track('contact_seller', {
+    contact_method: params.method,
+    listing_id: params.item_id,
+    shop_id: params.seller_id,
+  });
 }
 
 export function trackShare(params: {
@@ -458,6 +524,11 @@ export function trackShare(params: {
     content_type: params.content_type,
     item_id: String(params.item_id),
   });
+  visitorIntelligence.track('share_item', {
+    method: params.method,
+    content_type: params.content_type,
+    listing_id: params.item_id,
+  });
 }
 
 /* ==========================================================================
@@ -470,6 +541,11 @@ export function trackSignUp(params: { method: string; user_role?: string }) {
     method: params.method,
     user_role: params.user_role || 'buyer',
   });
+  visitorIntelligence.track('verification_completed', { method: params.method });
+  visitorIntelligence.track('sign_up_completed', {
+    method: params.method,
+    user_role: params.user_role || 'buyer',
+  }, { immediate: true });
 }
 
 export function trackLogin(params: { method: string; user_role?: string }) {
@@ -478,6 +554,10 @@ export function trackLogin(params: { method: string; user_role?: string }) {
     method: params.method,
     user_role: params.user_role || 'buyer',
   });
+  visitorIntelligence.track('login', {
+    method: params.method,
+    user_role: params.user_role || 'buyer',
+  }, { immediate: true });
 }
 
 export function trackListingCreationStarted(params?: { category?: string }) {
@@ -485,6 +565,7 @@ export function trackListingCreationStarted(params?: { category?: string }) {
     event: 'listing_creation_started',
     category: params?.category || 'general',
   });
+  visitorIntelligence.track('listing_created', { category: params?.category || 'general' });
 }
 
 export function trackListingImageUploaded(imageCount: number) {
@@ -492,6 +573,7 @@ export function trackListingImageUploaded(imageCount: number) {
     event: 'listing_image_uploaded',
     image_count: imageCount,
   });
+  visitorIntelligence.track('listing_image_uploaded', { image_count: imageCount });
 }
 
 export function trackListingPublished(item: {
@@ -509,6 +591,11 @@ export function trackListingPublished(item: {
     price: Number(item.price || 0),
     pricing_type: item.pricing_type || 'fixed',
   });
+  visitorIntelligence.track('listing_published', {
+    listing_id: item.id,
+    category: item.category ? String(item.category) : 'General',
+    price: Number(item.price || 0),
+  }, { immediate: true });
 }
 
 export function trackListingEdited(itemId: string | number) {
@@ -604,6 +691,11 @@ export function trackBeginCheckout(params: {
       ],
     },
   });
+  visitorIntelligence.track('begin_checkout', {
+    value: val,
+    currency: params.currency || 'KES',
+    items_count: params.duration || 1,
+  });
 }
 
 export interface PurchaseParams {
@@ -657,5 +749,12 @@ export function trackPurchase(params: PurchaseParams): boolean {
   });
 
   markPurchaseTracked(params.transaction_id);
+  visitorIntelligence.track('purchase', {
+    transaction_id: String(params.transaction_id),
+    value: Number(params.value || 0),
+    currency: params.currency || 'KES',
+    payment_type: params.payment_type || 'mpesa',
+    items_count: params.items.length,
+  }, { immediate: true });
   return true;
 }

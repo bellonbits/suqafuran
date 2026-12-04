@@ -11,6 +11,7 @@ import { AISupportChat } from './components/shared/AISupportChat'
 import { CookieConsentBanner } from './components/shared/CookieConsentBanner'
 import { MobileAppPrompt } from './components/shared/MobileAppPrompt'
 import { trackPageView, initConsentModeListener, captureAcquisitionChannel } from './lib/analytics'
+import { visitorIntelligence } from './lib/visitorIntelligence'
 import ProtectedRoute from './components/ProtectedRoute'
 import { SellerLayout } from './components/SellerLayout'
 import HomePage from './pages/HomePage'
@@ -167,9 +168,10 @@ function ScrollToTop() {
 function AnalyticsTracker() {
   const location = useLocation()
 
-  // Initialize consent mode listener & capture first-touch channel
+  // Initialize consent mode listener, acquisition channel, and Visitor Intelligence SDK
   useEffect(() => {
     captureAcquisitionChannel()
+    visitorIntelligence.init()
     const cleanupConsent = initConsentModeListener()
     return cleanupConsent
   }, [])

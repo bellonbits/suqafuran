@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from app.api.api_v1.endpoints import marketing, auth, social_auth, users, listings, admin, favorites, notifications, dashboard, verifications, wallet, boosts, interactions, meetings, deals, trust_ops, promotions, login, mobile_money, audit, kh, messages, translate, feedback, follows, content, ai, support, verification_check, seo, businesses, addresses, payments, sellers, diagnostics, analytics, analytics_tracking, bulk_products, delivery_zones, reviews, campaigns, seller_profile, seller_settings, conversations, reports, subcategories, attributes, category_attributes, search, offers, price_alerts, saved_searches, notification_preferences, chat_ws, subscriptions, featured_advertising, discount_codes, analytics_sellers, advertising, admin_advertising, advertising_public, admin_email_analytics, admin_system_messaging, tracking, email_templates, customer_segments, lifecycle_analytics, checkout_receipts, recommendations, ai_shopper, marketplace_intelligence
 from app.api.api_v1.admin import monitoring_router
+from app.modules.analytics.router import router as visitor_analytics_router
 
 # Import Phase 4 routers from root routers directory
 import sys
@@ -82,6 +83,7 @@ api_router.include_router(sellers.router, prefix="/sellers", tags=["sellers"])
 api_router.include_router(diagnostics.router, tags=["diagnostics"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(analytics_tracking.router, prefix="/analytics", tags=["analytics-tracking"])
+api_router.include_router(visitor_analytics_router, prefix="/analytics", tags=["visitor-intelligence"])
 api_router.include_router(analytics_sellers.router, tags=["analytics-sellers"])
 api_router.include_router(bulk_products.router, prefix="/listings", tags=["bulk-products"])
 api_router.include_router(delivery_zones.router, prefix="/delivery-zones", tags=["delivery-zones"])

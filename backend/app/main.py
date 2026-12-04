@@ -191,6 +191,27 @@ async def ensure_checkout_receipt_schema():
     except Exception as e:
         logger.error(f"Failed to ensure checkout_receipt schema: {e}")
 
+    # Ensure Real-Time Visitor Intelligence tables & indexes exist (idempotent)
+    try:
+        from app.modules.analytics.models import (
+            AnalyticsDailySummary,
+            AnalyticsEvent,
+            AnalyticsSearchLog,
+            AnalyticsSession,
+        )
+        AnalyticsSession.metadata.create_all(
+            engine,
+            tables=[
+                AnalyticsSession.__table__,
+                AnalyticsEvent.__table__,
+                AnalyticsSearchLog.__table__,
+                AnalyticsDailySummary.__table__,
+            ],
+        )
+        logger.info("visitor_intelligence schema ready")
+    except Exception as e:
+        logger.error(f"Failed to ensure visitor_intelligence schema: {e}")
+
 
 @app.on_event("startup")
 async def start_background_event_consumer():

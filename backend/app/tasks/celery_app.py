@@ -13,6 +13,7 @@ celery_app = Celery(
         "app.tasks.alert_tasks",
         "app.tasks.subscription_tasks",
         "app.tasks.retention_tasks",
+        "app.tasks.analytics_tasks",
     ],
 )
 
@@ -115,6 +116,19 @@ celery_app.conf.update(
         "send-personalized-sms-recommendations": {
             "task": "app.tasks.notification_tasks.dispatch_weekly_sms_recommendations",
             "schedule": crontab(day_of_week="tue,thu,sat", hour=8, minute=0),
+        },
+        # ── VISITOR INTELLIGENCE AGGREGATION & RETENTION ─────────────────────────
+        "aggregate-daily-visitor-analytics": {
+            "task": "app.tasks.analytics_tasks.aggregate_daily_visitor_analytics",
+            "schedule": 3600.0,  # Hourly rollup of today & yesterday
+        },
+        "cleanup-expired-visitor-analytics": {
+            "task": "app.tasks.analytics_tasks.cleanup_expired_analytics_data",
+            "schedule": crontab(hour=3, minute=0),  # Daily at 03:00 UTC
+        },
+        "refresh-live-visitor-metrics": {
+            "task": "app.tasks.analytics_tasks.refresh_live_visitor_metrics",
+            "schedule": 60.0,  # Every minute
         },
     },
 )

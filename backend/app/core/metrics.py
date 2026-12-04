@@ -43,3 +43,57 @@ ACTIVE_WEBSOCKET_CONNECTIONS = Gauge(
     "suqafuran_active_websocket_connections",
     "Number of currently active websocket connections"
 )
+
+# Real-Time Visitor Intelligence Metrics
+ACTIVE_VISITORS_GAUGE = Gauge(
+    "suqafuran_active_visitors",
+    "Currently active unique visitors within the configured inactivity window",
+    ["platform"]
+)
+
+ACTIVE_SESSIONS_GAUGE = Gauge(
+    "suqafuran_active_sessions",
+    "Currently active visitor sessions within the configured inactivity window"
+)
+
+ANALYTICS_EVENTS_TOTAL = Counter(
+    "suqafuran_analytics_events_total",
+    "Total validated visitor intelligence events ingested",
+    ["event_name", "platform"]
+)
+
+SEARCH_QUERIES_TOTAL = Counter(
+    "suqafuran_search_queries_total",
+    "Total marketplace searches recorded",
+    ["platform", "has_results"]
+)
+
+ZERO_RESULT_SEARCHES_TOTAL = Counter(
+    "suqafuran_zero_result_searches_total",
+    "Total zero-result marketplace searches (inventory gap indicator)",
+    ["platform"]
+)
+
+REGISTRATION_FUNNEL_TOTAL = Counter(
+    "suqafuran_registration_funnel_total",
+    "Registration journey stage transitions",
+    ["stage", "platform"]
+)
+
+VERIFICATION_EVENTS_TOTAL = Counter(
+    "suqafuran_verification_events_total",
+    "Verification journey outcomes (started, delivered, completed, failed)",
+    ["outcome", "platform"]
+)
+
+FRONTEND_ERRORS_TOTAL = Counter(
+    "suqafuran_frontend_errors_total",
+    "Client-side web/Android/iOS runtime errors reported by analytics SDK",
+    ["platform", "error_type"]
+)
+
+CELERY_TASK_FAILURES_TOTAL = Counter(
+    "suqafuran_celery_task_failures_total",
+    "Total failed Celery background tasks",
+    ["task_name"]
+)

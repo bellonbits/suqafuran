@@ -14,4 +14,30 @@ datasources:
       prometheusType: Prometheus
       timeInterval: 15s
 
+  - name: Suqafuran PostgreSQL
+    uid: postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${POSTGRES_SERVER}:${POSTGRES_PORT}
+    user: ${POSTGRES_USER}
+    editable: true
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: ${POSTGRES_SSLMODE}
+      maxOpenConns: 2
+      maxIdleConns: 1
+      connMaxLifetime: 300
+      postgresVersion: 1500
+      timescaledb: false
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+
+  - name: Jaeger Traces
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    editable: true
+
+
 
