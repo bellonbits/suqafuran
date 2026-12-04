@@ -129,19 +129,19 @@ export const UniversalSearchBar: React.FC<UniversalSearchBarProps> = ({
               </button>
             )}
 
-            {/* AI Shopper Trigger Pill */}
+            {/* AI Trigger Pill */}
             <button
               type="button"
               onClick={() => handleOpenAiShopper()}
-              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-[#00BFFF] hover:bg-[#00abeb] text-slate-950 text-[10px] sm:text-xs font-black flex items-center gap-1.5 shadow-xs transition-transform active:scale-95"
-              title="Open Suqafuran AI Shopper"
+              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-gradient-to-r from-sky-300 via-cyan-200 to-sky-200 hover:from-sky-200 hover:via-cyan-100 hover:to-sky-100 text-slate-900 text-[11px] sm:text-xs font-black flex items-center gap-1.5 shadow-sm shadow-cyan-300/30 border border-sky-300/60 dark:border-sky-400/40 transition-all active:scale-95 cursor-pointer"
+              title="Open Suqafuran AI"
             >
               <img
                 src="/ai.png"
-                alt="AI Shopper"
+                alt="AI"
                 className="w-4 h-4 object-contain shrink-0 rounded-full"
               />
-              <span className="hidden sm:inline">AI Shopper</span>
+              <span className="tracking-wide">AI</span>
             </button>
           </div>
         </form>
@@ -190,29 +190,32 @@ export const UniversalSearchBar: React.FC<UniversalSearchBarProps> = ({
               {loading && <Loader2 className="w-4 h-4 text-[#0078E8] animate-spin" />}
             </div>
 
-            {/* AI Shopper Banner Prompt */}
+            {/* AI Banner Prompt */}
             <div 
               onClick={() => handleOpenAiShopper()}
-              className="mx-3 mt-3 p-3 rounded-2xl bg-[#00BFFF]/10 dark:bg-neutral-800 border border-[#00BFFF]/30 dark:border-neutral-700 flex items-center justify-between cursor-pointer group hover:border-[#00BFFF] transition-all"
+              className="mx-3 mt-3 p-3 rounded-2xl bg-gradient-to-r from-sky-50/90 via-cyan-50/70 to-blue-50/50 dark:from-sky-950/40 dark:via-cyan-950/30 dark:to-neutral-900 border border-sky-200/90 dark:border-sky-800/50 flex items-center justify-between cursor-pointer group hover:border-sky-300 dark:hover:border-sky-600 transition-all shadow-xs"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-white dark:bg-neutral-800 border border-[#00BFFF]/30 flex items-center justify-center overflow-hidden shrink-0 p-0.5 shadow-xs">
+                <div className="w-8 h-8 rounded-xl bg-white dark:bg-neutral-800 border border-sky-200 dark:border-sky-700/60 flex items-center justify-center overflow-hidden shrink-0 p-0.5 shadow-xs">
                   <img
                     src="/ai.png"
-                    alt="AI Shopper"
+                    alt="AI"
                     className="w-full h-full object-contain"
                   />
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-black text-slate-900 dark:text-white truncate">
-                    Ask AI Shopper: "{query}"
+                    Ask AI: "{query}"
                   </p>
-                  <p className="text-[10px] text-gray-500 dark:text-neutral-400 truncate">
+                  <p className="text-[10px] text-slate-500 dark:text-neutral-400 truncate">
                     Extracts budget, best sellers & formats directed inquiry for chat
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#00BFFF] group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <div className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-sky-300 via-cyan-200 to-sky-200 hover:from-sky-200 hover:to-cyan-100 text-slate-900 text-xs font-black shadow-sm shadow-cyan-300/30 border border-sky-300/60 shrink-0 group-hover:scale-105 transition-transform">
+                <span>Ask AI</span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-900" />
+              </div>
             </div>
 
             {/* Content Results */}

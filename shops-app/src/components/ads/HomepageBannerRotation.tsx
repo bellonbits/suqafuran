@@ -263,8 +263,8 @@ export function HomepageBannerRotation({
     touchDeltaX.current = 0;
   };
 
-  // Offer-card look: 3:2 ratio matching creative assets (1200x800) with a 16px radius.
-  const frame = pair ? 'aspect-[3/2]' : 'aspect-[3/2] md:aspect-auto md:h-[260px] lg:h-[300px]';
+  // Widescreen 16:9 ratio matching video/display banner standards with a 16px radius.
+  const frame = 'aspect-video aspect-[16/9] w-full';
   const radius = 'rounded-2xl';
 
 
@@ -444,7 +444,7 @@ export function HomepageBannerRotation({
 
   return (
     <div
-      className={`relative w-full bg-gray-900 overflow-hidden ${radius} shadow-[0_10px_40px_rgba(0,0,0,0.08)]`}
+      className={`relative w-full aspect-video aspect-[16/9] bg-gray-900 overflow-hidden ${radius} shadow-[0_10px_40px_rgba(0,0,0,0.08)]`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}

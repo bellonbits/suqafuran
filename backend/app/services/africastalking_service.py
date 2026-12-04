@@ -30,35 +30,81 @@ class AfricasTalkingService:
             self.sms = None
             
         # Initialize Redis for OTP storage
+        self.redis = None
+        self._connect_redis()
+
+    def _connect_redis(self):
         try:
             from app.utils.redis import from_url_safe
-            self.redis = from_url_safe(settings.REDIS_URL, decode_responses=True)
+            client = from_url_safe(settings.REDIS_URL, decode_responses=True)
+            client.ping()
+            self.redis = client
             print("[AT Init] Redis connected successfully")
         except Exception as e:
             print(f"[AT Init] Redis connection error: {e}")
             self.redis = None
 
-    def normalize_phone(self, phone: str) -> str:
-        """Normalize to E.164. Supports Somalia (+252) and Kenya (+254)."""
-        phone = phone.strip().replace(" ", "").replace("-", "")
+    def _ensure_redis(self):
+        """Reconnect if Redis dropped or was not available at startup."""
+        if self.redis is not None:
+            try:
+                self.redis.ping()
+                return
+            except Exception:
+                self.redis = None
+        self._connect_redis()
 
-        # Already E.164
-        if phone.startswith("+"):
-            return phone
+    def normalize_phone(self, phone: str) -> str:
+        """
+        Normalize phone number to E.164.
+        Handles East African country codes (+254 Kenya, +252 Somalia,
+        +251 Ethiopia, +253 Djibouti), accidental trunk leading zeros
+        (e.g. +2540712345678 -> +254712345678), and duplicated prefixes
+        (e.g. +254254712345678 -> +254712345678).
+        """
+        import re
+        raw = re.sub(r"[\s\-()]", "", (phone or "").strip())
+        if not raw:
+            raise ValueError("Empty phone number")
+
+        east_africa_codes = ("254", "252", "251", "253")
+
+        if raw.startswith("00"):
+            raw = "+" + raw[2:]
+
+        if raw.startswith("+"):
+            digits = raw[1:]
+            if not digits.isdigit():
+                raise ValueError(f"Invalid phone number format: {phone}")
+            # Strip duplicated country code (e.g. +254254712345678)
+            for cc in east_africa_codes:
+                if digits.startswith(cc + cc) and len(digits) >= len(cc) * 2 + 7:
+                    digits = digits[len(cc):]
+                    break
+            # Strip trunk '0' after country code (e.g. +2540712345678 -> +254712345678)
+            for cc in east_africa_codes:
+                if digits.startswith(cc + "0") and len(digits) >= len(cc) + 8:
+                    digits = cc + digits[len(cc) + 1:]
+                    break
+            if not (9 <= len(digits) <= 15):
+                raise ValueError(f"Invalid phone number length: {phone}")
+            return "+" + digits
+
+        if not raw.isdigit():
+            raise ValueError(f"Invalid phone number format: {phone}")
 
         # Country code without +
-        if phone.startswith("252") and len(phone) >= 12:
-            return "+" + phone
-        if phone.startswith("254") and len(phone) >= 12:
-            return "+" + phone
+        for cc in east_africa_codes:
+            if raw.startswith(cc) and len(raw) >= len(cc) + 7:
+                return self.normalize_phone("+" + raw)
 
-        # Somali local: 06x / 07x / 09x
-        if phone.startswith("0") and len(phone) == 9:
-            return "+252" + phone[1:]
+        # Somali local: 06x / 07x / 09x (9 digits)
+        if raw.startswith("0") and len(raw) == 9:
+            return "+252" + raw[1:]
 
         # Kenyan local: 07x / 01x (10 digits)
-        if phone.startswith("0") and len(phone) == 10:
-            return "+254" + phone[1:]
+        if raw.startswith("0") and len(raw) == 10:
+            return "+254" + raw[1:]
 
         raise ValueError(f"Invalid phone number format: {phone}")
 
@@ -72,15 +118,16 @@ class AfricasTalkingService:
     def check_rate_limit(self, phone: str) -> bool:
         """
         Check if phone number has exceeded OTP request rate limit.
-        Allows 3 requests per 5 minutes.
+        Allows 5 requests per 5 minutes.
         """
+        self._ensure_redis()
         if not self.redis:
             return True  # Allow if Redis is down
             
         key = f"otp_attempts:{phone}"
         attempts = self.redis.get(key)
         
-        if attempts and int(attempts) >= 3:
+        if attempts and int(attempts) >= 5:
             print(f"[AT] Rate limit exceeded for {phone}")
             return False
         
@@ -90,6 +137,7 @@ class AfricasTalkingService:
         """
         Increment rate limit counter for phone number.
         """
+        self._ensure_redis()
         if not self.redis:
             return
             
@@ -122,6 +170,7 @@ class AfricasTalkingService:
         code = self.generate_otp()
 
         # Store in Redis with 5 minute expiry
+        self._ensure_redis()
         if self.redis:
             self.redis.set(f"otp:{normalized_phone}", code, ex=300)
             print(f"[AT] Stored OTP for {normalized_phone}")
@@ -215,6 +264,7 @@ class AfricasTalkingService:
                            meta={"reason": f"phone_normalization_error: {e}"})
             return False
 
+        self._ensure_redis()
         if not self.redis:
             if self.environment == "development":
                 if code == "000000":
@@ -262,6 +312,7 @@ class AfricasTalkingService:
             print(f"[AT] Phone normalization error: {e}")
             return False
             
+        self._ensure_redis()
         if not self.redis:
             print(f"[AT] Redis not available, cannot store pending signup")
             return False
@@ -284,6 +335,7 @@ class AfricasTalkingService:
         except ValueError:
             return None
             
+        self._ensure_redis()
         if not self.redis:
             return None
             

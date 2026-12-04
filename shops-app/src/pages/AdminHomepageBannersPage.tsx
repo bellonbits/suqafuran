@@ -118,7 +118,14 @@ export default function AdminHomepageBannersPage() {
         try {
             const response = await api.get('/admin/shops', { params: { limit: 500 } });
             const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
-            setShops(data);
+            // Deduplicate shops by id to prevent duplicate keys in select dropdowns
+            const seen = new Set();
+            const uniqueShops = data.filter((item: ShopOption) => {
+                if (!item || !item.id || seen.has(item.id)) return false;
+                seen.add(item.id);
+                return true;
+            });
+            setShops(uniqueShops);
         } catch (err) {
             console.error('Failed to load shops:', err);
         }
@@ -499,8 +506,8 @@ export default function AdminHomepageBannersPage() {
                                 className="w-full rounded-xl border border-slate-200 dark:border-neutral-800 px-3 py-2.5 text-sm disabled:bg-slate-50 dark:bg-neutral-900/40 disabled:text-slate-400"
                             >
                                 <option value="1">✨ Suqafuran Official / Platform Deals</option>
-                                {shops.map((shop) => (
-                                    <option key={shop.id} value={shop.id}>
+                                {shops.map((shop, idx) => (
+                                    <option key={`shop-${shop.id}-${idx}`} value={shop.id}>
                                         {shop.business_name} ({shop.full_name})
                                     </option>
                                 ))}

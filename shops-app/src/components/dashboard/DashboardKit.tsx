@@ -180,58 +180,60 @@ export interface AttentionBannerProps {
   actions?: { label: string; onClick: () => void }[];
 }
 
-export const AttentionBanner: React.FC<AttentionBannerProps> = (props) => {
-  // Mode A: Multi-item array format
-  if (Array.isArray(props.items)) {
-    const activeItems = props.items.filter((i) => i && i.count > 0);
-    if (activeItems.length === 0) return null;
+export const AttentionBanner: React.FC<AttentionBannerProps> = (props = {}) => {
+  const { items, count = 0, label, actions = [] } = props || {};
 
-    return (
-      <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-            </span>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
-              Requires Attention ({activeItems.reduce((acc, i) => acc + i.count, 0)})
-            </h2>
+  // Mode A: Multi-item array format
+  if (Array.isArray(items)) {
+    const activeItems = items.filter((i) => i && (i.count ?? 0) > 0);
+    if (activeItems.length > 0) {
+      return (
+        <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+              </span>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                Requires Attention ({activeItems.reduce((acc, i) => acc + (i.count ?? 0), 0)})
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            {activeItems.map((item, idx) => (
+              <div
+                key={item.id ?? `attention-item-${idx}`}
+                className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-800/40 shadow-xs"
+              >
+                <div>
+                  <div className="text-lg font-black tabular-nums text-slate-900 dark:text-white leading-none">
+                    {item.count}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 truncate">
+                    {item.label}
+                  </div>
+                </div>
+                {item.onAction && (
+                  <button
+                    type="button"
+                    onClick={item.onAction}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-xs active:scale-95"
+                  >
+                    {item.actionText || 'Review'}
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-          {activeItems.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-800/40 shadow-xs"
-            >
-              <div>
-                <div className="text-lg font-black tabular-nums text-slate-900 dark:text-white leading-none">
-                  {item.count}
-                </div>
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 truncate">
-                  {item.label}
-                </div>
-              </div>
-              {item.onAction && (
-                <button
-                  onClick={item.onAction}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-xs active:scale-95"
-                >
-                  {item.actionText || 'Review'}
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+      );
+    }
   }
 
   // Mode B: Single banner flat format
-  const count = props.count ?? 0;
   if (count <= 0) return null;
 
   return (
@@ -246,16 +248,17 @@ export const AttentionBanner: React.FC<AttentionBannerProps> = (props) => {
             {count}
           </span>
           <span className="text-xs font-semibold text-amber-900 dark:text-amber-300">
-            {props.label}
+            {label}
           </span>
         </div>
       </div>
 
-      {props.actions && props.actions.length > 0 && (
+      {actions && actions.length > 0 && (
         <div className="flex items-center gap-2 shrink-0">
-          {props.actions.map((act, idx) => (
+          {actions.map((act, idx) => (
             <button
               key={idx}
+              type="button"
               onClick={act.onClick}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs active:scale-95"
             >
@@ -283,7 +286,7 @@ export const PeriodSelector: React.FC<{
   selected?: string;
   value?: string;
   onChange: (period: any) => void;
-  options?: Array<PeriodOption | { value: string; label: string }>;
+  options?: Array<PeriodOption | { value?: string; key?: string; label: string }>;
 }> = ({
   selected,
   value,
@@ -300,19 +303,21 @@ export const PeriodSelector: React.FC<{
   return (
     <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/60 dark:border-slate-700/60">
       {options.map((opt, idx) => {
-        const optKey = (opt as any).value ?? (opt as any).key ?? String(idx);
+        const optKey = (opt as any)?.value ?? (opt as any)?.key ?? `period-opt-${idx}`;
+        const optLabel = (opt as any)?.label ?? optKey;
+        const isSelected = currentVal === optKey || currentVal === (opt as any)?.value || currentVal === (opt as any)?.key;
         return (
           <button
             key={optKey}
             type="button"
             onClick={() => onChange(optKey)}
             className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              currentVal === optKey
+              isSelected
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            {opt.label}
+            {optLabel}
           </button>
         );
       })}

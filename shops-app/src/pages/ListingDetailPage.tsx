@@ -22,7 +22,7 @@ import { useCurrencyStore } from '@/store/useCurrency';
 import { formatConvertedPrice } from '@/lib/currency';
 import { useLocalizedField } from '@/lib/i18n';
 import { ProductCard } from '@/components/features/ProductCard';
-import { trackEvent, trackViewItem, trackStartChat, trackContactSeller, trackShare } from '@/lib/analytics';
+import { trackEvent, trackViewItem, trackAddToCart, trackStartChat, trackContactSeller, trackShare } from '@/lib/analytics';
 import type { Listing, Feedback } from '@/types';
 
 type DetailTab = 'description' | 'specs' | 'seller';
@@ -116,6 +116,15 @@ export default function ProductDetailPage() {
         });
         setAddedToCart(true);
         trackEvent('Added to Cart', { listing_id: listing.id, price: listing.price });
+        trackAddToCart({
+            id: listing.id,
+            name: field(listing.title_en, listing.title_so) || listing.title_en || 'Product',
+            category: categoryName || String(listing.category_id || 'General'),
+            price: listing.price ?? 0,
+            quantity: 1,
+            currency: listing.currency || 'KES',
+            seller_id: listing.owner_id,
+        });
         setTimeout(() => setAddedToCart(false), 2500);
     };
 

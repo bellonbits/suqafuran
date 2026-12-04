@@ -8,7 +8,7 @@ import { useAuthStore } from '../../store/useAuth';
 import { useAuthModal } from '../../store/useAuthModal';
 import { useCurrencyStore } from '../../store/useCurrency';
 import { useCart } from '../../store/useCart';
-import { trackEvent, trackSaveItem, trackSelectItem } from '@/lib/analytics';
+import { trackEvent, trackSaveItem, trackSelectItem, trackAddToCart } from '@/lib/analytics';
 import { formatConvertedPrice } from '../../lib/currency';
 import { useLocalizedField } from '../../lib/i18n';
 import { FeaturedBadge } from '../ads/FeaturedBadge';
@@ -73,6 +73,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ listing, showSeller, d
             currency: listing.currency || 'KES',
             owner_id: listing.owner_id || listing.owner?.id,
             source: 'feature_product_card',
+        });
+        trackAddToCart({
+            id: listing.id,
+            name: title || listing.title_en || 'Product',
+            category: listing.category_id ? String(listing.category_id) : 'General',
+            price: Number(listing.price || 0),
+            quantity: 1,
+            currency: listing.currency || 'KES',
+            seller_id: listing.owner_id || listing.owner?.id,
         });
 
         setJustAddedToCart(true);

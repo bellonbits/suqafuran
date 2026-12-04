@@ -69,6 +69,10 @@ from app.models.subscription_features import (
     CustomDomain,
     AdvertisingCredit,
 )
+from app.models.analytics_access import (
+    AnalyticsTeamMember,
+    AnalyticsAccessAudit,
+)
 
 __all__ = [
     "User",
@@ -150,4 +154,6 @@ __all__ = [
     "APIKey",
     "CustomDomain",
     "AdvertisingCredit",
+    "AnalyticsTeamMember",
+    "AnalyticsAccessAudit",
 ]

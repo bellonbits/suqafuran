@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from '@/store/useAuth';
 import api from '@/services/api';
 import { formatMessageTime } from '@/utils/date';
+import { ADMIN_NAV_ITEMS } from '@/navigation';
 
 interface NavItem {
   label: string;
@@ -34,7 +35,7 @@ interface NotificationItem {
 interface DashboardLayoutProps {
   children: React.ReactNode;
   title?: string;
-  navItems: NavItem[];
+  navItems?: NavItem[] | any[];
   userRole?: 'admin' | 'agent' | 'seller' | 'rider' | 'user';
 }
 
@@ -48,6 +49,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Safe fallback if navItems is omitted or undefined
+  const safeNavItems = Array.isArray(navItems) && navItems.length > 0 ? navItems : ADMIN_NAV_ITEMS;
+
+  const renderItemIcon = (icon: any) => {
+    if (!icon) return null;
+    if (React.isValidElement(icon)) return icon;
+    if (typeof icon === 'function') {
+      const IconComp = icon;
+      return <IconComp className="w-5 h-5" />;
+    }
+    return null;
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -213,7 +227,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               <div className="flex-1 space-y-1 pr-1">
                 <p className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">Main</p>
                 <nav className="space-y-1">
-                  {navItems.map((item, idx) => {
+                  {safeNavItems.map((item, idx) => {
                     const isActive = pathname === item.href;
                     return (
                       <button
@@ -225,7 +239,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                             : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-900/60'
                         }`}
                       >
-                        <span className="flex-shrink-0">{item.icon}</span>
+                        <span className="flex-shrink-0">{renderItemIcon(item.icon)}</span>
                         <span>{item.label}</span>
                         {item.badge && item.badge > 0 && (
                           <span className="ml-auto bg-rose-500 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">{item.badge}</span>
@@ -315,7 +329,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </p>
             )}
             <nav className="space-y-1">
-              {navItems.map((item, idx) => {
+              {safeNavItems.map((item, idx) => {
                 const isActive = pathname === item.href || (item.subItems && item.subItems.some(sub => pathname === sub.href));
                 const isExpanded = expandedNav === item.label;
                 const hasSub = item.subItems && item.subItems.length > 0;
@@ -339,7 +353,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white dark:text-neutral-900' : 'text-slate-400 group-hover:text-slate-700 dark:group-hover:text-neutral-100'}`}>
-                          {item.icon}
+                          {renderItemIcon(item.icon)}
                         </div>
                         {sidebarOpen && (
                           <span className="truncate text-xs md:text-sm">{item.label}</span>

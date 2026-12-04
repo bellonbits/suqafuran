@@ -78,16 +78,35 @@ export function trackCharge(amount: number, props?: Record<string, unknown>) {
 }
 
 /**
- * First-touch acquisition channel, captured once per session
+ * First-touch acquisition channel, captured once per session.
+ * Works independently of Mixpanel load timing so GA4/GTM and sessionStorage
+ * always receive UTM and referrer attribution.
  */
 export function captureAcquisitionChannel() {
-  const mp = getMixpanel();
-  if (!mp) return;
+  if (typeof window === 'undefined') return;
 
-  const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+  const STORAGE_KEY = 'suqafuran_acquisition_channel';
+  const params = new URLSearchParams(window.location.search);
   const utmSource = params.get('utm_source');
   const utmMedium = params.get('utm_medium');
   const utmCampaign = params.get('utm_campaign');
+
+  let existing: Record<string, string | undefined> | null = null;
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) existing = JSON.parse(raw);
+  } catch {
+    // Ignore storage parse error
+  }
+
+  // Only overwrite stored first-touch attribution if explicit UTMs are present
+  if (existing && !utmSource) {
+    const mp = getMixpanel();
+    if (mp) {
+      mp.register(existing);
+    }
+    return;
+  }
 
   let channel = utmSource || 'direct';
   if (!utmSource && typeof document !== 'undefined' && document.referrer) {
@@ -101,18 +120,30 @@ export function captureAcquisitionChannel() {
     }
   }
 
-  mp.register({
+  const attribution = {
     acquisition_channel: channel,
     utm_source: utmSource || undefined,
     utm_medium: utmMedium || undefined,
     utm_campaign: utmCampaign || undefined,
-  });
+  };
 
-  pushDataLayer({
-    event: 'acquisition_channel_set',
-    acquisition_channel: channel,
-    utm_source: utmSource || undefined,
-    utm_medium: utmMedium || undefined,
-    utm_campaign: utmCampaign || undefined,
-  });
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attribution));
+  } catch {
+    // Ignore storage write error
+  }
+
+  const mp = getMixpanel();
+  if (mp) {
+    mp.register(attribution);
+  }
+
+  // Push to GTM dataLayer only (avoid firing extra gtag event before initial page_view)
+  pushDataLayer(
+    {
+      event: 'acquisition_channel_set',
+      ...attribution,
+    },
+    { skipGtag: true }
+  );
 }

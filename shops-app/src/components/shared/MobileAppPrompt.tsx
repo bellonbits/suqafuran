@@ -30,20 +30,25 @@ export const MobileAppPrompt: React.FC = () => {
     else if (isAndroid) setPlatform('android');
     else setPlatform('other');
 
-    // Only auto-show for mobile web users
-    if (isMobile) {
+    // Only auto-show for mobile web users after meaningful browsing (45s),
+    // and NEVER interrupt registration, login, or checkout flows.
+    const blockedPaths = ['/login', '/signup', '/auth', '/checkout', '/cart', '/reset-password'];
+    const isBlockedRoute = blockedPaths.some((p) => window.location.pathname.startsWith(p));
+
+    if (isMobile && !isBlockedRoute) {
       try {
         const dismissedUntil = localStorage.getItem(STORAGE_KEY);
         if (!dismissedUntil || Date.now() > Number(dismissedUntil)) {
-          // Slight delay after page load for smooth experience
           const timer = setTimeout(() => {
-            setIsOpen(true);
-          }, 1400);
+            const currentBlocked = blockedPaths.some((p) => window.location.pathname.startsWith(p));
+            if (!currentBlocked) {
+              setIsOpen(true);
+            }
+          }, 45000);
           return () => clearTimeout(timer);
         }
       } catch {
-        // Fallback if localStorage is disabled
-        setIsOpen(true);
+        // Ignore storage errors
       }
     }
 

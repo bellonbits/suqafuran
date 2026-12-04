@@ -1957,6 +1957,7 @@ class EmailService:
 
     def store_pending_signup(self, email: str, signup_data: dict) -> bool:
         email = email.strip().lower()
+        self._ensure_redis()
         if not self.redis:
             if settings.ENVIRONMENT != "production":
                 # In dev without Redis, skip storage (OTP is 000000 anyway)

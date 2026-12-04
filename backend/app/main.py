@@ -51,7 +51,19 @@ app = FastAPI(
 setup_tracing(app)
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={
+            "detail": "Too many attempts. Please wait a minute and try again.",
+            "error": str(exc.detail),
+        },
+    )
+
+
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 @app.middleware("http")
 async def logging_middleware(request: Request, call_next):

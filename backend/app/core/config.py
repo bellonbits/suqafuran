@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     
     # RESEND EMAIL
     RESEND_API_KEY: Optional[str] = None
-    EMAIL_FROM: str = "no-reply@guri24.com"
+    EMAIL_FROM: str = "no-reply@suqafuran.com"
     EMAIL_FROM_NAME: str = "Suqafuran"
 
     # BREVO EMAIL (marketing/promotional sends only -- see email_service.py's

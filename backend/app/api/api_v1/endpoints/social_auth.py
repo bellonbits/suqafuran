@@ -1,4 +1,5 @@
 from typing import Any
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlmodel import Session
 from authlib.integrations.starlette_client import OAuth
@@ -6,8 +7,10 @@ from app.api import deps
 from app.core.config import settings
 from app.core import security
 from app.crud import crud_user
+from app.models.user import UserVerifiedLevel
+from app.models.audit import AuditLog
+from app.core.metrics import USER_REGISTRATIONS_TOTAL, SUCCESSFUL_LOGINS_TOTAL
 from starlette.responses import RedirectResponse
-from datetime import timedelta
 
 router = APIRouter()
 
@@ -48,9 +51,11 @@ async def login_social(provider: str, request: Request):
     if not client:
          raise HTTPException(status_code=400, detail=f"OAuth client for {provider} not configured")
 
-    redirect_uri = request.url_for('auth_callback_provider', provider=provider)
-    # If running behind a proxy or with custom ports, may need to adjust redirect_uri
-    return await client.authorize_redirect(request, str(redirect_uri))
+    if settings.ENVIRONMENT == "production" and settings.BACKEND_URL:
+        redirect_uri = f"{settings.BACKEND_URL.rstrip('/')}{settings.API_V1_STR}/auth/callback/{provider}"
+    else:
+        redirect_uri = str(request.url_for('auth_callback_provider', provider=provider))
+    return await client.authorize_redirect(request, redirect_uri)
 
 @router.get("/callback", name="auth_callback")
 async def auth_callback(
@@ -128,14 +133,41 @@ async def auth_callback_provider(
     full_name = user_info.get('name', '')
     
     user = crud_user.get_user_by_email(db, email=email)
+    is_new_user = False
     if not user:
-        # Create new user
+        is_new_user = True
+        # Create new verified social user
         user = crud_user.create_social_user(
             db, 
             email=email, 
             full_name=full_name,
             provider=provider
         )
+        user.email_verified = True
+        user.verified_level = UserVerifiedLevel.tier1
+        db.add(user)
+        db.add(AuditLog(
+            user_id=user.id, action="USER_SIGNUP", resource_type="user",
+            resource_id=user.id, details=f"Social signup ({provider}): {user.email}"
+        ))
+        try:
+            from app.models.analytics import ConversionFunnel
+            db.add(ConversionFunnel(
+                user_id=user.id,
+                signup_at=datetime.utcnow(),
+                current_stage="signup",
+            ))
+        except Exception:
+            pass
+        db.commit()
+        db.refresh(user)
+        USER_REGISTRATIONS_TOTAL.labels(method=f"social_{provider}").inc()
+    else:
+        if not user.email_verified:
+            user.email_verified = True
+            db.add(user)
+            db.commit()
+        SUCCESSFUL_LOGINS_TOTAL.inc()
     
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
@@ -146,13 +178,9 @@ async def auth_callback_provider(
         user.id, expires_delta=access_token_expires
     )
     
-    # Potentially redirect to frontend with token in fragment or cookie
-    # Since it's a browser redirect, we'll use a cookie or a redirect with token
+    frontend_url = (settings.FRONTEND_URL or "https://suqafuran.com").rstrip("/")
+    redirect_url = f"{frontend_url}/auth/callback?token={access_token}&provider={provider}&is_new={'1' if is_new_user else '0'}"
     
-    frontend_url = settings.CORS_ORIGINS[0] # Usually http://localhost:5173
-    redirect_url = f"{frontend_url}/auth/callback?token={access_token}"
-    
-    # Or set cookie here
     response = RedirectResponse(url=redirect_url)
     response.set_cookie(
         key="access_token",
@@ -161,6 +189,6 @@ async def auth_callback_provider(
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         expires=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         samesite="lax",
-        secure=False,
+        secure=settings.ENVIRONMENT == "production",
     )
     return response

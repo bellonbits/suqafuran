@@ -19,7 +19,7 @@ import { useAuthStore } from '@/store/useAuth';
 import { useCurrencyStore } from '@/store/useCurrency';
 import { formatConvertedPrice } from '@/lib/currency';
 import { useLocalizedField } from '@/lib/i18n';
-import { trackEvent, trackCharge, trackSendMessage, trackSellerReplySent } from '@/lib/analytics';
+import { trackEvent, trackCharge, trackSendMessage, trackSellerReplySent, trackPurchase } from '@/lib/analytics';
 import { detectFraudRisk } from '@/components/chat/ChatFraudGuard';
 import { OrderReceiptBubble } from '@/components/chat/OrderReceiptBubble';
 import { VoiceNotePlayer } from '@/components/chat/VoiceNotePlayer';
@@ -354,6 +354,19 @@ function MessagesPageContent() {
                     listing_id: sharedProduct.id,
                     category_id: sharedProduct.category_id,
                     seller_id: updated.seller_id,
+                });
+                trackPurchase({
+                    transaction_id: `DEAL-${updated.id}`,
+                    value: Number(revenue || 0),
+                    currency: 'KES',
+                    payment_type: 'confirmed_deal',
+                    items: [{
+                        item_id: sharedProduct.id,
+                        item_name: (sharedProduct as any).title_en || (sharedProduct as any).title || `Listing #${sharedProduct.id}`,
+                        item_category: sharedProduct.category_id ? String(sharedProduct.category_id) : 'Marketplace',
+                        price: Number(revenue || 0),
+                        quantity: 1,
+                    }],
                 });
                 trackCharge(revenue, { listing_id: sharedProduct.id });
             }

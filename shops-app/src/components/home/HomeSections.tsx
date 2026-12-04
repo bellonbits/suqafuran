@@ -147,25 +147,25 @@ interface HomeHeroProps {
 
 export const HomeHero: React.FC<HomeHeroProps> = ({ categories }) => {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_220px] xl:grid-cols-[300px_minmax(0,1fr)_240px] gap-4 lg:gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)_230px] xl:grid-cols-[280px_minmax(0,1fr)_250px] items-stretch gap-4 lg:gap-5">
       {/* Categories */}
-      <aside className={clsx(card, 'hidden lg:flex flex-col p-6')}>
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4">Categories</h2>
-        <ul className="flex-1 space-y-1">
+      <aside className={clsx(card, 'hidden lg:flex flex-col p-5 xl:p-6 justify-between')}>
+        <h2 className="text-xl xl:text-2xl font-semibold text-gray-900 dark:text-white mb-2">Categories</h2>
+        <ul className="flex-1 flex flex-col justify-between py-1">
           {categories.slice(0, 7).map((cat) => (
             <li key={cat.id}>
               <Link
                 to={`/${cat.slug}`}
-                    {...categoryPrefetchProps(cat.slug)}
-                className="flex items-center gap-4 py-2 text-[15px] text-gray-800 dark:text-neutral-200 hover:text-orange-600 dark:hover:text-orange-400 transition-colors group"
+                {...categoryPrefetchProps(cat.slug)}
+                className="flex items-center gap-3.5 py-1 text-[14px] xl:text-[15px] font-medium text-gray-800 dark:text-neutral-200 hover:text-orange-600 dark:hover:text-orange-400 transition-colors group"
               >
-                <img src={getCategoryStickerIcon(cat.slug)} alt="" className="w-7 h-7 object-contain group-hover:scale-110 transition-transform" />
+                <img src={getCategoryStickerIcon(cat.slug)} alt="" className="w-6 h-6 xl:w-7 xl:h-7 object-contain group-hover:scale-110 transition-transform shrink-0" />
                 <span className="truncate">{cat.name}</span>
               </Link>
             </li>
           ))}
         </ul>
-        <div className="pt-4">
+        <div className="pt-2">
           <SeeAll to="/search" />
         </div>
       </aside>
@@ -173,18 +173,20 @@ export const HomeHero: React.FC<HomeHeroProps> = ({ categories }) => {
       <CampaignCarousel categories={categories} />
 
       {/* Benefits */}
-      <aside className={clsx(card, 'hidden lg:flex flex-col p-5')}>
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">Benefits</h2>
-        <div className="flex-1 divide-y divide-gray-100 dark:divide-neutral-800">
+      <aside className={clsx(card, 'hidden lg:flex flex-col p-5 xl:p-6 justify-between')}>
+        <h2 className="text-xl xl:text-2xl font-semibold text-gray-900 dark:text-white mb-2">Benefits</h2>
+        <div className="flex-1 flex flex-col justify-between py-1">
           {BENEFITS.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="py-4">
+            <div key={title} className="py-1">
               <Icon size="sm" className="text-gray-700 dark:text-neutral-300" />
-              <h3 className="mt-2 text-base font-bold text-gray-900 dark:text-white">{title}</h3>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-gray-600 dark:text-neutral-400">{body}</p>
+              <h3 className="mt-1 text-[15px] font-bold text-gray-900 dark:text-white">{title}</h3>
+              <p className="mt-0.5 text-[12px] xl:text-[12.5px] leading-relaxed text-gray-600 dark:text-neutral-400">{body}</p>
             </div>
           ))}
         </div>
-        <SeeAll to="/seller-dashboard" label="Start Selling" />
+        <div className="pt-2">
+          <SeeAll to="/seller-dashboard" label="Start Selling" />
+        </div>
       </aside>
     </div>
   );
@@ -337,7 +339,7 @@ const PosterCard: React.FC<{
 }> = ({ to, image, imagePosition, scrim, accent, title, subtitle, cta, ctaClass }) => (
   <Link
     to={to}
-    className="group relative block aspect-[3/2] overflow-hidden rounded-2xl bg-gray-200 shadow-[0_4px_12px_rgba(0,0,0,0.08)]"
+    className="group relative block aspect-video aspect-[16/9] w-full overflow-hidden rounded-2xl bg-gray-200 shadow-[0_4px_12px_rgba(0,0,0,0.08)]"
   >
     <img
       src={image}

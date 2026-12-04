@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
   ShoppingCart, 
   Trash2, 
@@ -24,7 +24,8 @@ import { useLocationStore } from '@/store/useLocation';
 import { useAuthModal } from '@/store/useAuthModal';
 import { messageService } from '@/services/messageService';
 import { orderActivityService } from '@/services/orderActivityService';
-import { trackEvent } from '@/lib/analytics';
+import { analyticsService } from '@/services/analytics';
+import { trackEvent, trackBeginCheckout, trackGenerateLead, trackPurchase } from '@/lib/analytics';
 import { resolveMediaUrl } from '@/services/api';
 
 interface SellerCartGroup {
@@ -37,6 +38,7 @@ interface SellerCartGroup {
 
 export default function CartPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { items, updateQuantity, removeItem, clearSellerItems, clearCart, getTotalPrice, getTotalCount } = useCart();
   const { user, isAuthenticated } = useAuthStore();
   const { city } = useLocationStore();
@@ -46,6 +48,7 @@ export default function CartPage() {
   const [buyerNotes, setBuyerNotes] = useState('');
   const [checkingOutSellerId, setCheckingOutSellerId] = useState<string | null>(null);
   const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null);
+  const beginCheckoutTrackedRef = useRef(false);
 
   // Group cart items by seller
   const sellerGroups: SellerCartGroup[] = useMemo(() => {
@@ -92,9 +95,29 @@ export default function CartPage() {
   const totalCount = getTotalCount();
   const totalPrice = getTotalPrice();
 
+  // Fire standard GA4 begin_checkout once when visitor lands on /checkout with items
+  useEffect(() => {
+    if (
+      !beginCheckoutTrackedRef.current &&
+      items.length > 0 &&
+      location.pathname.startsWith('/checkout')
+    ) {
+      beginCheckoutTrackedRef.current = true;
+      trackBeginCheckout({
+        plan: {
+          id: items[0].id,
+          name: items.length === 1 ? (items[0].title || items[0].title_en || 'Marketplace Item') : `Cart (${items.length} items)`,
+          price: totalPrice,
+        },
+        duration: totalCount,
+        currency: 'KES',
+      });
+    }
+  }, [items, location.pathname, totalPrice, totalCount]);
+
   const handleCheckoutSeller = async (group: SellerCartGroup) => {
     if (!isAuthenticated) {
-      openAuthModal();
+      openAuthModal('signup');
       return;
     }
 
@@ -159,7 +182,7 @@ Please confirm availability so we can agree on delivery and payment. Thank you!`
         console.error('Failed to record order inquiry:', recErr);
       }
 
-      // 4. Track analytics event
+      // 4. Track standard GA4 conversion (generate_lead + purchase) & backend funnel
       trackEvent('Cart Checkout to Chat', {
         seller_id: group.sellerId,
         seller_name: group.sellerName,
@@ -167,6 +190,32 @@ Please confirm availability so we can agree on delivery and payment. Thank you!`
         subtotal: group.subtotal,
         order_number: orderNumber,
       });
+      trackGenerateLead({
+        value: group.subtotal,
+        currency: 'KES',
+        lead_source: 'cart_checkout_to_chat',
+        seller_id: group.sellerId,
+        items_count: group.items.length,
+      });
+      trackPurchase({
+        transaction_id: orderNumber,
+        value: group.subtotal,
+        currency: 'KES',
+        payment_type: 'chat_order_inquiry',
+        items: group.items.map((it) => ({
+          item_id: it.id,
+          item_name: it.title || it.title_en || 'Product',
+          item_category: 'Marketplace Listing',
+          price: Number(it.price || 0),
+          quantity: it.quantity || 1,
+        })),
+      });
+      analyticsService.trackConversion({
+        stage: 'transaction',
+        listing_id: group.items[0]?.id ? Number(group.items[0].id) || undefined : undefined,
+        shop_id: Number(group.sellerId) || undefined,
+        device_type: analyticsService.getDeviceType(),
+      }).catch(() => {});
 
       setCheckoutSuccess(group.sellerId);
 
@@ -186,7 +235,7 @@ Please confirm availability so we can agree on delivery and payment. Thank you!`
   // Checkout all sellers sequentially
   const handleCheckoutAll = async () => {
     if (!isAuthenticated) {
-      openAuthModal();
+      openAuthModal('signup');
       return;
     }
     if (sellerGroups.length === 0) return;
@@ -225,10 +274,30 @@ Please confirm availability so we can arrange delivery and payment. Thank you!`;
         });
       }
 
+      const batchTxId = `ORD-BATCH-${Date.now().toString().slice(-6)}`;
       clearCart();
       trackEvent('Cart Checkout All to Chat', {
         seller_count: sellerGroups.length,
         total_price: totalPrice,
+      });
+      trackGenerateLead({
+        value: totalPrice,
+        currency: 'KES',
+        lead_source: 'cart_checkout_all_to_chat',
+        items_count: totalCount,
+      });
+      trackPurchase({
+        transaction_id: batchTxId,
+        value: totalPrice,
+        currency: 'KES',
+        payment_type: 'chat_order_inquiry',
+        items: items.map((it) => ({
+          item_id: it.id,
+          item_name: it.title || it.title_en || 'Product',
+          item_category: 'Marketplace Listing',
+          price: Number(it.price || 0),
+          quantity: it.quantity || 1,
+        })),
       });
 
       // Direct to messages hub

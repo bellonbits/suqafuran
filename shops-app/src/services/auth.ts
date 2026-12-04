@@ -1,4 +1,4 @@
-import api from './api';
+import api, { API_BASE_URL } from './api';
 import type { User } from '../types';
 
 interface OtpAck {
@@ -7,6 +7,17 @@ interface OtpAck {
 }
 
 export const authService = {
+    getGoogleLoginUrl(returnPath?: string): string {
+        if (typeof window !== 'undefined' && returnPath) {
+            try {
+                sessionStorage.setItem('suqafuran_auth_return_to', returnPath);
+            } catch {
+                // Ignore storage errors
+            }
+        }
+        return `${API_BASE_URL.replace(/\/$/, '')}/auth/login/google`;
+    },
+
     async loginWithPassword(email: string, password: string): Promise<{ access_token: string }> {
         const { data } = await api.post('/login/access-token', {
             email,

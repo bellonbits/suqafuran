@@ -334,7 +334,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
 
   if (count === 0) {
     return (
-      <div className="relative w-full aspect-[3/2] sm:aspect-auto sm:h-[350px] md:h-[400px] lg:h-auto lg:min-h-[420px] rounded-2xl bg-slate-100 dark:bg-neutral-900 animate-pulse" />
+      <div className="relative w-full aspect-video aspect-[16/9] rounded-2xl bg-slate-100 dark:bg-neutral-900 animate-pulse" />
     );
   }
 
@@ -405,7 +405,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
             {safeCampaign.eyebrow}
           </p>
 
-          <h2 className="mt-1.5 sm:mt-3 font-black uppercase tracking-tight leading-[0.95] text-[clamp(17px,4.5vw,25px)] sm:text-[34px] lg:text-[40px] xl:text-[44px]">
+          <h2 className="mt-1 sm:mt-2.5 font-black uppercase tracking-tight leading-[0.95] text-[clamp(16px,4vw,24px)] sm:text-[30px] lg:text-[34px] xl:text-[38px]">
             <span className="block text-[#0A1F44] dark:text-white truncate">{safeCampaign.headline[0]}</span>
             <span className="relative inline-block text-[#0078E8] dark:text-[#4DB0FF] truncate max-w-full">
               {safeCampaign.headline[1]}
@@ -427,7 +427,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
 
         {/* Right Column: Circular / Framed Image Visual */}
         <div className="relative h-full flex items-center justify-center">
-          <div className="relative w-[110px] min-[380px]:w-[130px] aspect-square sm:w-[80%] max-w-[280px] lg:max-w-[320px]">
+          <div className="relative w-[100px] min-[380px]:w-[120px] aspect-square sm:w-[75%] max-w-[240px] lg:max-w-[270px]">
             {/* Soft decorative offset ring */}
             <div aria-hidden className="absolute inset-0 translate-x-2 translate-y-2 sm:translate-x-4 sm:translate-y-4 rounded-full bg-[#00BFFF]/20 dark:bg-[#00BFFF]/15" />
             <div aria-hidden className="absolute -inset-1.5 sm:-inset-2 rounded-full border-2 border-dashed border-[#0078E8]/25" />
@@ -491,7 +491,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocused(false); }}
-      className="relative w-full aspect-[3/2] sm:aspect-auto sm:h-[350px] md:h-[400px] lg:h-auto lg:min-h-[420px] lg:self-stretch overflow-hidden rounded-2xl border border-gray-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0078E8] shadow-sm select-none"
+      className="relative w-full aspect-video aspect-[16/9] overflow-hidden rounded-2xl border border-gray-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0078E8] shadow-sm select-none"
     >
       <AnimatePresence initial={false} custom={direction} mode="wait">
         <motion.div

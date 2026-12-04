@@ -1,10 +1,14 @@
 /**
  * Google Tag Manager (GTM) & Google Analytics 4 (GA4) Analytics Service
- * Container ID: GTM-MW2MX5W9
+ * Container ID: GTM-PGPLCDG6
+ * Measurement ID: G-G4CJHXZ34Y
  *
  * Implements GA4 E-commerce and custom marketplace events, Google Consent Mode v2,
  * SPA page view tracking, purchase de-duplication, and strict PII protection.
  */
+
+export const GA4_MEASUREMENT_ID = 'G-G4CJHXZ34Y';
+export const GTM_CONTAINER_ID = 'GTM-PGPLCDG6';
 
 declare global {
   interface Window {
@@ -15,13 +19,63 @@ declare global {
 
 const PURCHASE_TRACKED_STORAGE_KEY = 'suqafuran_tracked_purchases';
 
+let lastTrackedPath = '';
+let lastTrackedAt = 0;
+
+function isInternalRoute(path?: string): boolean {
+  const p = path || (typeof window !== 'undefined' ? window.location.pathname : '');
+  return p.startsWith('/admin') || p.startsWith('/agent');
+}
+
 /**
- * Safely push an object to the global GTM dataLayer
+ * Safely push an object to the global GTM dataLayer and dispatch cleanly to gtag.
+ *
+ * Key guarantees:
+ * 1. Flattens nested `ecommerce` objects for direct `window.gtag` calls so GA4
+ *    Ecommerce reports (add_to_cart, begin_checkout, purchase, view_item) populate.
+ * 2. Always includes `page_path` & `page_location` on `window.gtag` calls to
+ *    eliminate `(not set)` page path sessions in GA4.
+ * 3. Suppresses direct GA4 `window.gtag` dispatch on internal `/admin*` and
+ *    `/agent*` routes so internal operations never inflate public site metrics.
  */
-export function pushDataLayer(payload: Record<string, unknown>) {
+export function pushDataLayer(payload: Record<string, unknown>, options?: { skipGtag?: boolean }) {
   if (typeof window === 'undefined') return;
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push(payload);
+
+  if (options?.skipGtag) return;
+
+  const currentPath = window.location.pathname + window.location.search;
+  if (isInternalRoute(currentPath)) {
+    return;
+  }
+
+  // Dual-dispatch to window.gtag if event is present, ensuring GA4 receives hits directly
+  if (
+    typeof window.gtag === 'function' &&
+    typeof payload.event === 'string' &&
+    !payload.event.startsWith('gtm.')
+  ) {
+    const { event, ecommerce, ...rest } = payload;
+    const gtagParams: Record<string, unknown> = {
+      page_path: currentPath,
+      page_location: window.location.href,
+      page_title: document.title || 'Suqafuran',
+      ...rest,
+    };
+
+    // GA4 gtag() requires ecommerce fields (currency, value, transaction_id, items)
+    // at the top level rather than nested inside `ecommerce`.
+    if (ecommerce && typeof ecommerce === 'object' && !Array.isArray(ecommerce)) {
+      Object.assign(gtagParams, ecommerce as Record<string, unknown>);
+    }
+
+    try {
+      window.gtag('event', event, gtagParams);
+    } catch {
+      // Ignore gtag dispatch error
+    }
+  }
 }
 
 /**
@@ -50,10 +104,13 @@ export function updateGtmConsent(analyticsGranted: boolean, marketingGranted: bo
     window.gtag('consent', 'update', consentConfig);
   }
 
-  pushDataLayer({
-    event: 'consent_update',
-    ...consentConfig,
-  });
+  pushDataLayer(
+    {
+      event: 'consent_update',
+      ...consentConfig,
+    },
+    { skipGtag: true }
+  );
 }
 
 /**
@@ -140,11 +197,19 @@ export function trackPageView(path?: string, title?: string) {
   if (typeof window === 'undefined') return;
 
   const currentPath = path || window.location.pathname + window.location.search;
+  const now = Date.now();
+  // Deduplicate React StrictMode double-mount or redundant calls within 500ms
+  if (currentPath === lastTrackedPath && now - lastTrackedAt < 500) {
+    return;
+  }
+  lastTrackedPath = currentPath;
+  lastTrackedAt = now;
+
   const currentTitle = title || document.title || 'Suqafuran';
   const currentLocation = window.location.href;
+  const isInternal = isInternalRoute(currentPath);
 
-  const isInternal = currentPath.startsWith('/admin') || currentPath.startsWith('/agent');
-
+  // pushDataLayer already dispatches once to window.gtag (and suppresses internal routes)
   pushDataLayer({
     event: 'page_view',
     page_title: currentTitle,
@@ -259,6 +324,87 @@ export function trackSaveItem(item: {
     item_category: item.item_category || 'General',
     price: Number(item.price || 0),
     action: item.action,
+  });
+}
+
+export function trackAddToCart(item: {
+  id: string | number;
+  name: string;
+  category?: string;
+  price?: number;
+  quantity?: number;
+  currency?: string;
+  seller_id?: string | number;
+}) {
+  clearEcommerce();
+  const price = Number(item.price || 0);
+  const quantity = item.quantity || 1;
+  pushDataLayer({
+    event: 'add_to_cart',
+    ecommerce: {
+      currency: item.currency || 'KES',
+      value: price * quantity,
+      items: [
+        {
+          item_id: String(item.id),
+          item_name: item.name,
+          item_category: item.category || 'General',
+          price,
+          quantity,
+          item_seller_id: item.seller_id ? String(item.seller_id) : undefined,
+        },
+      ],
+    },
+  });
+}
+
+export function trackGenerateLead(params: {
+  value?: number;
+  currency?: string;
+  lead_source?: string;
+  seller_id?: string | number;
+  items_count?: number;
+}) {
+  pushDataLayer({
+    event: 'generate_lead',
+    currency: params.currency || 'KES',
+    value: Number(params.value || 0),
+    lead_source: params.lead_source || 'checkout_inquiry',
+    seller_id: params.seller_id ? String(params.seller_id) : undefined,
+    items_count: params.items_count ?? 1,
+  });
+}
+
+export type AuthFunnelStage =
+  | 'auth_modal_opened'
+  | 'signup_started'
+  | 'signup_method_selected'
+  | 'signup_form_submitted'
+  | 'signup_otp_sent'
+  | 'signup_otp_resent'
+  | 'signup_error'
+  | 'social_auth_clicked';
+
+/**
+ * Tracks registration funnel steps and drop-off error reasons (strictly zero PII).
+ */
+export function trackAuthFunnel(
+  stage: AuthFunnelStage,
+  params?: {
+    method?: string;
+    mode?: string;
+    source?: string;
+    stage?: string;
+    error_code?: string;
+  }
+) {
+  pushDataLayer({
+    event: stage,
+    auth_method: params?.method,
+    auth_mode: params?.mode,
+    auth_source: params?.source,
+    funnel_stage: params?.stage,
+    error_code: params?.error_code,
   });
 }
 

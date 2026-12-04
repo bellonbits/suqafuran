@@ -23,6 +23,7 @@ const AiShopperPage = lazy(() => import('./pages/AiShopperPage'))
 const CartPage = lazy(() => import('./pages/CartPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const SignupPage = lazy(() => import('./pages/SignupPage'))
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
@@ -69,12 +70,19 @@ const AdminVerificationsPage = lazy(() => import('./pages/AdminVerificationsPage
 const AdminUnusualAccountsPage = lazy(() => import('./pages/AdminUnusualAccountsPage'))
 const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage'))
 const AdminAnalyticsMainPage = lazy(() => import('./pages/AdminAnalyticsMainPage'))
+const AdminAnalyticsHubPage = lazy(() => import('./pages/AdminAnalyticsHubPage'))
+const AdminAnalyticsOverviewPage = lazy(() => import('./pages/AdminAnalyticsOverviewPage'))
+const AdminAnalyticsBuyersPage = lazy(() => import('./pages/AdminAnalyticsBuyersPage'))
+const AdminAnalyticsPlatformPage = lazy(() => import('./pages/AdminAnalyticsPlatformPage'))
+const AdminAnalyticsAssistantPage = lazy(() => import('./pages/AdminAnalyticsAssistantPage'))
+const AdminAnalyticsAccessPage = lazy(() => import('./pages/AdminAnalyticsAccessPage'))
 const AdminAnalyticsUsersPage = lazy(() => import('./pages/AdminAnalyticsUsersPage'))
 const AdminAnalyticsSellersPage = lazy(() => import('./pages/AdminAnalyticsSellersPage'))
 const AdminAnalyticsDevicesPage = lazy(() => import('./pages/AdminAnalyticsDevicesPage'))
 const AdminAnalyticsGeographicPage = lazy(() => import('./pages/AdminAnalyticsGeographicPage'))
 const AdminAnalyticsCommunicationPage = lazy(() => import('./pages/AdminAnalyticsCommunicationPage'))
 const AdminAnalyticsAlertsPage = lazy(() => import('./pages/AdminAnalyticsAlertsPage'))
+const AdminAnalyticsGA4Page = lazy(() => import('./pages/AdminAnalyticsGA4Page'))
 const AdminBulkProductsPage = lazy(() => import('./pages/AdminBulkProductsPage'))
 const AdminHomepageBannersPage = lazy(() => import('./pages/AdminHomepageBannersPage'))
 const AdminCustomerSegmentsPage = lazy(() => import('./pages/AdminCustomerSegmentsPage'))
@@ -240,6 +248,7 @@ export default function App() {
       {/* Authentication Pages */}
       <Route element={<AppLayout><LoginPage /></AppLayout>} path="/login" />
       <Route element={<AppLayout><SignupPage /></AppLayout>} path="/signup" />
+      <Route element={<AppLayout><AuthCallbackPage /></AppLayout>} path="/auth/callback" />
       <Route element={<AppLayout><ResetPasswordPage /></AppLayout>} path="/reset-password" />
 
       {/* User Account Pages - Protected */}
@@ -299,10 +308,19 @@ export default function App() {
       <Route element={<ProtectedRoute requiredRole="admin"><AdminUnusualAccountsPage /></ProtectedRoute>} path="/admin-unusual-accounts" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsPage /></ProtectedRoute>} path="/admin-analytics" />
 
-      {/* Admin Dashboard Analytics - Protected */}
-      <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsMainPage /></ProtectedRoute>} path="/admin-dashboard/analytics" />
+      {/* Unified Admin Analytics & Intelligence Hub - Protected */}
+      <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsHubPage /></ProtectedRoute>} path="/admin-dashboard/analytics" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=overview" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/overview" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=buyers" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/buyers" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=sellers" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/sellers" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=platform" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/platform" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=ga4" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/ga4" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=ga4" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/gtm" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=assistant" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/assistant" />
+      <Route element={<ProtectedRoute requiredRole="admin"><Navigate to="/admin-dashboard/analytics?tab=access" replace /></ProtectedRoute>} path="/admin-dashboard/analytics/access" />
+
+      {/* Legacy Analytics Sub-routes for backwards compatibility */}
       <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsUsersPage /></ProtectedRoute>} path="/admin-dashboard/analytics/users" />
-      <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsSellersPage /></ProtectedRoute>} path="/admin-dashboard/analytics/sellers" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsDevicesPage /></ProtectedRoute>} path="/admin-dashboard/analytics/devices" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsGeographicPage /></ProtectedRoute>} path="/admin-dashboard/analytics/geographic" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminAnalyticsAlertsPage /></ProtectedRoute>} path="/admin-dashboard/analytics/alerts" />

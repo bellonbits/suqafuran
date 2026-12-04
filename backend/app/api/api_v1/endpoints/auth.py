@@ -53,14 +53,25 @@ class AuthOut(BaseModel):
     token_type: str = "bearer"
     user: Any
 
+@router.get("/providers")
+def get_auth_providers() -> Any:
+    """Expose which social OAuth providers are actually configured on this backend."""
+    return {
+        "google": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
+        "github": bool(settings.GITHUB_CLIENT_ID and settings.GITHUB_CLIENT_SECRET),
+        "apple": False,
+    }
+
+
 @router.post("/request-otp", response_model=RequestOtpOut)
-@deps.limiter.limit("5/minute")
+@deps.limiter.limit("10/minute")
 def request_otp(
     request: Request,
     payload: RequestOtpIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
-    success = email_service.send_verification_code(payload.email)
+    email = payload.email.strip().lower()
+    success = email_service.send_verification_code(email, is_resend=True)
     if not success:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -70,13 +81,20 @@ def request_otp(
 
 
 @router.post("/signup", response_model=RequestOtpOut)
-@deps.limiter.limit("3/minute")
+@deps.limiter.limit("10/minute")
 def signup(
     request: Request,
     payload: SignupIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
-    existing = crud_user.get_user_by_email(db, email=payload.email)
+    email = payload.email.strip().lower()
+    full_name = payload.full_name.strip()
+    if not full_name:
+        raise HTTPException(status_code=400, detail="Please enter your full name.")
+    if len(payload.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+
+    existing = crud_user.get_user_by_email(db, email=email)
     if existing:
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
@@ -85,15 +103,15 @@ def signup(
         if existing_phone:
             raise HTTPException(status_code=400, detail="An account with this phone number already exists.")
 
-    signup_data = {"full_name": payload.full_name, "email": payload.email, "password": payload.password, "phone": payload.phone, "promo_code": payload.promo_code}
-    stored = email_service.store_pending_signup(payload.email, signup_data)
+    signup_data = {"full_name": full_name, "email": email, "password": payload.password, "phone": payload.phone, "promo_code": payload.promo_code}
+    stored = email_service.store_pending_signup(email, signup_data)
     if not stored:
         raise HTTPException(status_code=500, detail="Failed to store signup data. Please try again.")
 
-    success = email_service.send_verification_code(payload.email)
+    success = email_service.send_verification_code(email)
     if not success:
-        email_service.delete_pending_signup(payload.email)
-        raise HTTPException(status_code=500, detail="Failed to send verification email. Please try again.")
+        email_service.delete_pending_signup(email)
+        raise HTTPException(status_code=500, detail="Failed to send verification email. Please check your email address or try signing up with your phone number.")
 
     return {"success": True, "cooldown_seconds": 60}
 
@@ -106,14 +124,16 @@ async def verify_otp(
     background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db)
 ) -> Any:
-    is_valid = email_service.check_verification_code(payload.email, payload.otp)
+    email = payload.email.strip().lower()
+    otp = payload.otp.strip()
+    is_valid = email_service.check_verification_code(email, otp)
     if not is_valid:
         raise HTTPException(status_code=400, detail="Invalid or expired code")
 
-    user = crud_user.get_user_by_email(db, email=payload.email)
+    user = crud_user.get_user_by_email(db, email=email)
 
     if not user:
-        signup_data = email_service.get_pending_signup(payload.email)
+        signup_data = email_service.get_pending_signup(email)
         if not signup_data:
             raise HTTPException(status_code=400, detail="Signup session expired. Please sign up again.")
         try:
@@ -180,15 +200,27 @@ async def verify_otp(
             except Exception as e:
                 logger.warning(f"Failed to publish signup event: {e}")
 
-            # Track business metric
+            # Track business metric & conversion funnel
+            try:
+                from app.models.analytics import ConversionFunnel
+                db.add(ConversionFunnel(
+                    user_id=user.id,
+                    signup_at=datetime.utcnow(),
+                    current_stage="signup",
+                ))
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning(f"Failed to record signup conversion funnel: {e}")
+
             USER_REGISTRATIONS_TOTAL.labels(method="email_otp").inc()
         except IntegrityError as e:
             db.rollback()
-            email_service.delete_pending_signup(payload.email)
+            email_service.delete_pending_signup(email)
             if "ix_user_phone" in str(e.orig):
                 raise HTTPException(status_code=400, detail="An account with this phone number already exists.")
             raise HTTPException(status_code=400, detail="Account creation failed. Please try again.")
-        email_service.delete_pending_signup(payload.email)
+        email_service.delete_pending_signup(email)
     else:
         user.email_verified = True
         user.phone_verified = True
@@ -232,7 +264,7 @@ async def verify_otp(
     response.set_cookie(
         key="access_token", value=access_token, httponly=True,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        samesite="lax", secure=False,
+        samesite="lax", secure=settings.ENVIRONMENT == "production",
     )
 
     return {
@@ -258,7 +290,7 @@ class VerifyPhoneOtpIn(BaseModel):
 
 
 @router.post("/signup-phone", response_model=RequestOtpOut)
-@deps.limiter.limit("3/minute")
+@deps.limiter.limit("10/minute")
 def signup_phone(
     request: Request,
     payload: SignupPhoneIn,
@@ -267,22 +299,24 @@ def signup_phone(
     try:
         phone = africastalking_service.normalize_phone(payload.phone)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid phone number format.")
+        raise HTTPException(status_code=400, detail="Invalid phone number format. Please enter a valid mobile number (e.g. 0712345678).")
 
     existing = db.exec(select(User).where(User.phone == phone)).first()
     if existing:
         raise HTTPException(status_code=400, detail="An account with this phone number already exists.")
 
-    signup_data = {"full_name": payload.full_name, "phone": phone, "promo_code": payload.promo_code}
-    africastalking_service.store_pending_signup(phone, signup_data)
+    signup_data = {"full_name": payload.full_name.strip(), "phone": phone, "promo_code": payload.promo_code}
+    stored = africastalking_service.store_pending_signup(phone, signup_data)
+    if not stored:
+        raise HTTPException(status_code=500, detail="Failed to store signup session. Please try again.")
     success = africastalking_service.send_verification_code(phone)
     if not success:
-        raise HTTPException(status_code=500, detail="Failed to send SMS. Please try again.")
+        raise HTTPException(status_code=500, detail="Failed to send SMS verification code. Please check your phone number or sign up with email.")
     return {"success": True, "cooldown_seconds": 60}
 
 
 @router.post("/request-phone-otp", response_model=RequestOtpOut)
-@deps.limiter.limit("5/minute")
+@deps.limiter.limit("10/minute")
 def request_phone_otp(
     request: Request,
     payload: RequestPhoneOtpIn,
@@ -293,7 +327,7 @@ def request_phone_otp(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
 
-    success = africastalking_service.send_verification_code(phone)
+    success = africastalking_service.send_verification_code(phone, is_resend=True)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to send SMS. Please try again.")
     return {"success": True, "cooldown_seconds": 60}
@@ -312,7 +346,7 @@ async def verify_phone_otp(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
 
-    is_valid = africastalking_service.check_verification_code(phone, payload.otp)
+    is_valid = africastalking_service.check_verification_code(phone, payload.otp.strip())
     if not is_valid:
         raise HTTPException(status_code=400, detail="Invalid or expired code.")
 
@@ -371,6 +405,18 @@ async def verify_phone_otp(
             except Exception as e:
                 logger.warning(f"Failed to publish signup event: {e}")
 
+            try:
+                from app.models.analytics import ConversionFunnel
+                db.add(ConversionFunnel(
+                    user_id=user.id,
+                    signup_at=datetime.utcnow(),
+                    current_stage="signup",
+                ))
+                db.commit()
+            except Exception as e:
+                db.rollback()
+                logger.warning(f"Failed to record phone signup conversion funnel: {e}")
+
             USER_REGISTRATIONS_TOTAL.labels(method="phone_otp").inc()
         except IntegrityError:
             db.rollback()
@@ -414,7 +460,7 @@ async def verify_phone_otp(
         key="access_token", value=access_token, httponly=True,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         expires=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        samesite="lax", secure=True,
+        samesite="lax", secure=settings.ENVIRONMENT == "production",
     )
     return {
         "access_token": access_token,
