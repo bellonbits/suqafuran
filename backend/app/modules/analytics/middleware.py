@@ -125,9 +125,9 @@ def _extract_user_id_from_jwt(request: Request) -> Optional[int]:
     if not token:
         return None
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         sub = payload.get("sub")
-        return int(sub) if sub is not None else None
+        return int(sub) if sub is not None and str(sub).isdigit() else None
     except Exception:
         return None
 

@@ -549,7 +549,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT occurred_at AS time, event_name AS event, 'visitor_' || LEFT(anonymous_id, 8) AS visitor, CASE WHEN user_id IS NOT NULL THEN 'registered' ELSE 'anonymous' END AS visitor_type, platform, device_type, country, COALESCE(city, '-') AS city, COALESCE(page_url, screen_name, '/') AS page FROM visitor_analytics_event WHERE is_test = FALSE AND $__timeFilter(occurred_at) ORDER BY occurred_at DESC LIMIT 50",
+          "rawSql": "SELECT occurred_at AS time, event_name AS event, 'visitor_' || LEFT(anonymous_id, 8) AS visitor, CASE WHEN user_id IS NOT NULL THEN 'registered' ELSE 'anonymous' END AS visitor_type, platform, device_type, country, COALESCE(city, '-') AS city, COALESCE(page_url, screen_name, '/') AS page FROM visitor_analytics_event WHERE is_test = FALSE AND event_name != 'heartbeat' AND $__timeFilter(occurred_at) ORDER BY occurred_at DESC LIMIT 50",
           "refId": "A"
         }
       ],

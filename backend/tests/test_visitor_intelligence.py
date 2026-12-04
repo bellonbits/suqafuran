@@ -874,8 +874,15 @@ class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
                     client=SimpleNamespace(host="172.18.0.2"),
                 )
 
-            # 1. Legacy/existing client views product, searches with zero results, polls messages, signs up & verifies OTP
-            vi_mw.capture_http_telemetry(_req("GET", "/api/v1/messages/conversations"), 200)
+            # 1. Authenticated member polling messages must be recognized as registered (via JWT_ALGORITHM)
+            from jose import jwt as _jose_jwt
+            from app.core.config import settings as _settings
+            member_token = _jose_jwt.encode({"sub": "88"}, _settings.SECRET_KEY, algorithm=_settings.JWT_ALGORITHM)
+            vi_mw.capture_http_telemetry(
+                _req("GET", "/api/v1/messages/conversations", extra_headers={"authorization": f"Bearer {member_token}"}),
+                200,
+            )
+            # 2. Legacy/existing anonymous visitor views product, searches with zero results, signs up & verifies OTP
             vi_mw.capture_http_telemetry(_req("GET", "/api/v1/listings/404"), 200)
             vi_mw.record_server_search(_req("GET", "/api/v1/listings/search", {"q": "iPhone 16 Pro"}), query="iPhone 16 Pro", results_count=0)
             vi_mw.capture_http_telemetry(_req("POST", "/api/v1/auth/signup-phone"), 200)
@@ -894,13 +901,17 @@ class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
             listing_ids = [r[0] for r in db.execute(text("SELECT listing_id FROM visitor_analytics_event WHERE listing_id IS NOT NULL")).all()]
             self.assertEqual(listing_ids, [404])
 
+            # Verify authenticated member from Bearer JWT was recorded as registered (user_id=88)
+            reg_users = [r[0] for r in db.execute(text("SELECT user_id FROM analytics_session WHERE is_registered = TRUE")).all()]
+            self.assertEqual(reg_users, [88])
+
             search_rows = db.execute(text("SELECT query_normalized, is_zero_result, country FROM analytics_search_log")).all()
             self.assertEqual(search_rows, [("iphone 16 pro", 1, "Kenya")])
 
-        # 3. Verify /metrics live gauge refresh reads directly from Redis
+        # 3. Verify /metrics live gauge refresh reads directly from Redis (2 sessions: member 88 + anonymous visitor)
         vi_mw.refresh_live_gauges_from_redis()
-        self.assertEqual(ACTIVE_SESSIONS_GAUGE._value.get(), 1.0)
-        self.assertEqual(ACTIVE_VISITORS_GAUGE.labels(platform="web")._value.get(), 1.0)
+        self.assertEqual(ACTIVE_SESSIONS_GAUGE._value.get(), 2.0)
+        self.assertEqual(ACTIVE_VISITORS_GAUGE.labels(platform="web")._value.get(), 2.0)
 
 
 if __name__ == "__main__":
