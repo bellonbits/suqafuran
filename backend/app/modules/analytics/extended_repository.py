@@ -480,7 +480,7 @@ class ExtendedAnalyticsRepository:
             text(f"""
                 SELECT
                     COALESCE(e.campaign_id, 'general') AS campaign_id,
-                    COALESCE(MAX(e.campaign_name), COALESCE(e.campaign_id, 'General Marketing')) AS campaign_name,
+                    COALESCE(MAX(e.campaign_name), MAX(e.campaign_id), 'General Marketing') AS campaign_name,
                     MAX(e.email_subject) AS email_subject,
                     COUNT(DISTINCT COALESCE(CAST(e.user_id AS TEXT), e.recipient_hash)) AS recipient_count,
                     COUNT(*) FILTER (WHERE e.event_type = 'queued') AS queued,
