@@ -841,6 +841,10 @@ class TestMonitoringConfigIntegrity(unittest.TestCase):
             self.assertNotIn(data["uid"], seen_uids)
             seen_uids.add(data["uid"])
             self.assertTrue(data.get("panels"), f"No panels in {fp}")
+            panel_ids = [p.get("id") for p in data["panels"]]
+            self.assertEqual(len(panel_ids), len(set(panel_ids)), f"Duplicate panel IDs in {fp}")
+            panel_titles = [p.get("title") for p in data["panels"]]
+            self.assertEqual(len(panel_titles), len(set(panel_titles)), f"Duplicate panel titles in {fp}")
             for panel in data["panels"]:
                 ds = panel.get("datasource")
                 if isinstance(ds, dict) and ds.get("uid"):
