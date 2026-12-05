@@ -4,6 +4,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Body, BackgroundTasks, Request, UploadFile, File
 from sqlmodel import Session
 from app.api import deps
+from app.core.config import settings
 from app.crud import crud_user
 from app.models.user import UserCreate, User, UserUpdate, PasswordChange, UserResponse
 from app.utils.email import send_verification_email
@@ -458,29 +459,33 @@ def forgot_password(
     """
     Send password reset code.
     """
-    from app.modules.analytics.communications import record_otp_event
-    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
-    from app.modules.analytics.middleware import _detect_platform
-
     clean_email = email.strip().lower()
-    geo = extract_geo_from_request(request)
-    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
-    plat = _detect_platform(request, os_name)
-
+    geo = None
+    plat = "web"
     user = crud_user.get_user_by_email(db, email=clean_email)
-    record_otp_event(
-        "password_reset_requested",
-        identifier=clean_email,
-        purpose="password_reset",
-        channel="email",
-        provider="resend" if settings.RESEND_API_KEY else "smtp",
-        delivery_status="requested",
-        user_id=user.id if user else None,
-        platform=plat,
-        country=geo.country,
-        region=geo.region,
-        city=geo.city,
-    )
+    try:
+        from app.modules.analytics.communications import record_otp_event
+        from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+        from app.modules.analytics.middleware import _detect_platform
+
+        geo = extract_geo_from_request(request)
+        _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+        plat = _detect_platform(request, os_name)
+        record_otp_event(
+            "password_reset_requested",
+            identifier=clean_email,
+            purpose="password_reset",
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="requested",
+            user_id=user.id if user else None,
+            platform=plat,
+            country=geo.country,
+            region=geo.region,
+            city=geo.city,
+        )
+    except Exception:
+        pass
     if not user:
         # We don't want to leak if a user exists
         return {"message": "If an account exists with this email, a reset code has been sent"}
@@ -496,9 +501,9 @@ def forgot_password(
         code,
         user_id=user.id,
         platform=plat,
-        country=geo.country,
-        region=geo.region,
-        city=geo.city,
+        country=geo.country if geo else "Unknown",
+        region=geo.region if geo else None,
+        city=geo.city if geo else "Unknown City",
     )
     
     return {"message": "Password reset code sent"}
@@ -518,47 +523,56 @@ def reset_password(
     Reset password using code.
     """
     from app.utils.redis import get_reset_token, delete_reset_token
-    from app.modules.analytics.communications import record_otp_event
-    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
-    from app.modules.analytics.middleware import _detect_platform
 
     clean_email = email.strip().lower()
-    geo = extract_geo_from_request(request)
-    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
-    plat = _detect_platform(request, os_name)
     user_lookup = crud_user.get_user_by_email(db, email=clean_email)
+    geo = None
+    plat = "web"
+    try:
+        from app.modules.analytics.communications import record_otp_event
+        from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+        from app.modules.analytics.middleware import _detect_platform
 
-    record_otp_event(
-        "otp_verification_attempted",
-        identifier=clean_email,
-        purpose="password_reset",
-        channel="email",
-        provider="resend" if settings.RESEND_API_KEY else "smtp",
-        delivery_status="attempted",
-        user_id=user_lookup.id if user_lookup else None,
-        platform=plat,
-        country=geo.country,
-        region=geo.region,
-        city=geo.city,
-    )
-
-    stored_code = get_reset_token(clean_email)
-    if not stored_code or stored_code != code:
-        is_expired = not stored_code
+        geo = extract_geo_from_request(request)
+        _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+        plat = _detect_platform(request, os_name)
         record_otp_event(
-            "password_reset_expired" if is_expired else "password_reset_failed",
+            "otp_verification_attempted",
             identifier=clean_email,
             purpose="password_reset",
             channel="email",
             provider="resend" if settings.RESEND_API_KEY else "smtp",
-            delivery_status="expired" if is_expired else "failed",
-            failure_category="expired_code" if is_expired else "invalid_code",
+            delivery_status="attempted",
             user_id=user_lookup.id if user_lookup else None,
             platform=plat,
             country=geo.country,
             region=geo.region,
             city=geo.city,
         )
+    except Exception:
+        pass
+
+    stored_code = get_reset_token(clean_email)
+    if not stored_code or stored_code != code:
+        try:
+            from app.modules.analytics.communications import record_otp_event
+            is_expired = not stored_code
+            record_otp_event(
+                "password_reset_expired" if is_expired else "password_reset_failed",
+                identifier=clean_email,
+                purpose="password_reset",
+                channel="email",
+                provider="resend" if settings.RESEND_API_KEY else "smtp",
+                delivery_status="expired" if is_expired else "failed",
+                failure_category="expired_code" if is_expired else "invalid_code",
+                user_id=user_lookup.id if user_lookup else None,
+                platform=plat,
+                country=geo.country if geo else "Unknown",
+                region=geo.region if geo else None,
+                city=geo.city if geo else "Unknown City",
+            )
+        except Exception:
+            pass
         raise HTTPException(status_code=400, detail="Invalid or expired reset code")
 
     user = user_lookup
@@ -568,19 +582,23 @@ def reset_password(
     crud_user.update_user(db, db_obj=user, user_in=UserUpdate(password=new_password))
     delete_reset_token(clean_email)
 
-    record_otp_event(
-        "password_reset_completed",
-        identifier=clean_email,
-        purpose="password_reset",
-        channel="email",
-        provider="resend" if settings.RESEND_API_KEY else "smtp",
-        delivery_status="verified",
-        user_id=user.id,
-        platform=plat,
-        country=geo.country,
-        region=geo.region,
-        city=geo.city,
-    )
+    try:
+        from app.modules.analytics.communications import record_otp_event
+        record_otp_event(
+            "password_reset_completed",
+            identifier=clean_email,
+            purpose="password_reset",
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="verified",
+            user_id=user.id,
+            platform=plat,
+            country=geo.country if geo else "Unknown",
+            region=geo.region if geo else None,
+            city=geo.city if geo else "Unknown City",
+        )
+    except Exception:
+        pass
 
     from app.services.email_service import email_service
     from datetime import datetime as _datetime
