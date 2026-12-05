@@ -208,11 +208,15 @@ async def ensure_checkout_receipt_schema():
     except Exception as e:
         logger.error(f"Failed to ensure checkout_receipt schema: {e}")
 
-    # Ensure Real-Time Visitor Intelligence tables & indexes exist (idempotent)
+    # Ensure Real-Time Visitor Intelligence & Extended Communication/Identity tables exist (idempotent)
     try:
         from app.modules.analytics.models import (
             AnalyticsDailySummary,
+            AnalyticsEmailEvent,
             AnalyticsEvent,
+            AnalyticsIdentityLink,
+            AnalyticsMessageEvent,
+            AnalyticsOtpEvent,
             AnalyticsSearchLog,
             AnalyticsSession,
         )
@@ -223,9 +227,30 @@ async def ensure_checkout_receipt_schema():
                 AnalyticsEvent.__table__,
                 AnalyticsSearchLog.__table__,
                 AnalyticsDailySummary.__table__,
+                AnalyticsIdentityLink.__table__,
+                AnalyticsOtpEvent.__table__,
+                AnalyticsEmailEvent.__table__,
+                AnalyticsMessageEvent.__table__,
             ],
         )
-        logger.info("visitor_intelligence schema ready")
+        with engine.begin() as conn:
+            for ddl in (
+                "ALTER TABLE analytics_session ADD COLUMN IF NOT EXISTS account_type VARCHAR(32) NOT NULL DEFAULT 'anonymous'",
+                "ALTER TABLE analytics_session ADD COLUMN IF NOT EXISTS current_activity VARCHAR(64) NULL",
+                "ALTER TABLE analytics_session ADD COLUMN IF NOT EXISTS searches_count INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE analytics_session ADD COLUMN IF NOT EXISTS products_viewed_count INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS account_type VARCHAR(32) NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS source VARCHAR(32) NOT NULL DEFAULT 'web_sdk'",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS campaign_id VARCHAR(120) NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS email_event_id VARCHAR(120) NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS message_id INTEGER NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS conversation_id INTEGER NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS sender_user_id INTEGER NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS recipient_user_id INTEGER NULL",
+                "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(32) NULL",
+            ):
+                conn.execute(text(ddl))
+        logger.info("visitor_intelligence extended schema ready")
     except Exception as e:
         logger.error(f"Failed to ensure visitor_intelligence schema: {e}")
 

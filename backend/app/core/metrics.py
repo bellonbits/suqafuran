@@ -107,3 +107,28 @@ CELERY_TASK_FAILURES_TOTAL = Counter(
     "Total failed Celery background tasks",
     ["task_name"]
 )
+
+# Extended OTP, Password Reset, Email & Messaging Intelligence Metrics
+OTP_EVENTS_TOTAL = Counter(
+    "suqafuran_otp_events_total",
+    "OTP and verification lifecycle events (metadata only, zero OTP values)",
+    ["event_name", "purpose", "channel", "provider", "platform"]
+)
+
+PASSWORD_RESET_EVENTS_TOTAL = Counter(
+    "suqafuran_password_reset_events_total",
+    "Password reset lifecycle events (zero tokens or passwords)",
+    ["event_name", "platform"]
+)
+
+EMAIL_EVENTS_TOTAL = Counter(
+    "suqafuran_email_events_total",
+    "Transactional and marketing email delivery and engagement events",
+    ["email_scope", "email_category", "event_type", "provider"]
+)
+
+MESSAGING_EVENTS_TOTAL = Counter(
+    "suqafuran_messaging_events_total",
+    "Marketplace messaging metadata events (zero message contents)",
+    ["event_name", "platform"]
+)

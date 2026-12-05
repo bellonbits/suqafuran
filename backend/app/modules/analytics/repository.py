@@ -615,11 +615,29 @@ class VisitorAnalyticsRepository:
             text("UPDATE analytics_search_log SET user_id = NULL WHERE user_id = :uid"),
             {"uid": user_id},
         )
+        # Anonymize extended tables as well (best-effort if tables exist)
+        otp_anon = 0
+        email_anon = 0
+        for tbl_name in ("analytics_otp_event", "analytics_email_event"):
+            try:
+                r = db.execute(text(f"UPDATE {tbl_name} SET user_id = NULL WHERE user_id = :uid"), {"uid": user_id})
+                if tbl_name == "analytics_otp_event":
+                    otp_anon = r.rowcount or 0
+                else:
+                    email_anon = r.rowcount or 0
+            except Exception:
+                pass
+        try:
+            db.execute(text("DELETE FROM analytics_identity_link WHERE user_id = :uid"), {"uid": user_id})
+        except Exception:
+            pass
         db.commit()
         return {
             "sessions_anonymized": res_sessions.rowcount or 0,
             "events_anonymized": res_events.rowcount or 0,
             "searches_anonymized": res_searches.rowcount or 0,
+            "otp_events_anonymized": otp_anon,
+            "email_events_anonymized": email_anon,
         }
 
 

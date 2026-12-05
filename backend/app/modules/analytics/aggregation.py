@@ -142,6 +142,18 @@ def purge_expired_analytics() -> Dict[str, int]:
             text("DELETE FROM analytics_daily_summary WHERE metric_date < :cut"),
             {"cut": (now - timedelta(days=RETENTION_DAILY_SUMMARY_DAYS)).date()},
         ).rowcount or 0
+        otp_del = db.execute(
+            text("DELETE FROM analytics_otp_event WHERE occurred_at < :cut"),
+            {"cut": now - timedelta(days=RETENTION_RAW_EVENTS_DAYS)},
+        ).rowcount or 0
+        email_del = db.execute(
+            text("DELETE FROM analytics_email_event WHERE occurred_at < :cut"),
+            {"cut": now - timedelta(days=RETENTION_SESSIONS_DAYS)},
+        ).rowcount or 0
+        msg_del = db.execute(
+            text("DELETE FROM analytics_message_event WHERE occurred_at < :cut"),
+            {"cut": now - timedelta(days=RETENTION_SESSIONS_DAYS)},
+        ).rowcount or 0
         db.commit()
 
     return {
@@ -149,4 +161,7 @@ def purge_expired_analytics() -> Dict[str, int]:
         "searches_deleted": search_del,
         "sessions_deleted": sess_del,
         "daily_summaries_deleted": daily_del,
+        "otp_events_deleted": otp_del,
+        "email_events_deleted": email_del,
+        "message_events_deleted": msg_del,
     }

@@ -154,17 +154,73 @@ class EmailService:
         email = email.strip().lower()
         self._redis_incr(f"otp_attempts:{email}", ex=300)
 
-    def send_verification_code(self, email: str, is_resend: bool = False) -> bool:
+    def send_verification_code(
+        self,
+        email: str,
+        is_resend: bool = False,
+        *,
+        purpose: str = "registration",
+        platform: str = "web",
+        country: str = "Unknown",
+        region: Optional[str] = None,
+        city: Optional[str] = None,
+        session_id: Optional[str] = None,
+        user_id: Optional[int] = None,
+    ) -> bool:
         from app.services.otp_log_service import otp_log
+        from app.modules.analytics.communications import record_email_event, record_otp_event
+
         email = email.strip().lower()
+        record_otp_event(
+            "otp_resent" if is_resend else "otp_requested",
+            identifier=email,
+            purpose=purpose,
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="requested",
+            user_id=user_id,
+            session_id=session_id,
+            platform=platform,
+            country=country,
+            region=region,
+            city=city,
+        )
         if not self.check_rate_limit(email):
             print(f"[Email] Rate limit exceeded for {email}")
             otp_log.record("failed", identifier=email, channel="email",
                            meta={"reason": "rate_limit_exceeded"})
+            record_otp_event(
+                "otp_delivery_failed",
+                identifier=email,
+                purpose=purpose,
+                channel="email",
+                provider="rate_limiter",
+                delivery_status="failed",
+                failure_category="rate_limit_exceeded",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             return False
 
         code = self.generate_otp()
-        print(f"[Email] Generated OTP for {email}: {code}")
+        record_otp_event(
+            "otp_generated",
+            identifier=email,
+            purpose=purpose,
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="generated",
+            user_id=user_id,
+            session_id=session_id,
+            platform=platform,
+            country=country,
+            region=region,
+            city=city,
+        )
 
         self._ensure_redis()
         if self.redis:
@@ -198,26 +254,109 @@ class EmailService:
 
         # Try Resend first
         if settings.RESEND_API_KEY:
+            record_otp_event(
+                "otp_dispatch_started",
+                identifier=email,
+                purpose=purpose,
+                channel="email",
+                provider="resend",
+                delivery_status="dispatching",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             try:
                 import resend
                 resend.api_key = settings.RESEND_API_KEY
-                resend.Emails.send({
+                resp = resend.Emails.send({
                     "from": f"{settings.EMAIL_FROM_NAME} <{settings.EMAIL_FROM}>",
                     "to": [email],
                     "subject": "Suqafuran Verification Code",
                     "html": html_body,
                 })
-                print(f"[Email] OTP sent via Resend to {email}")
+                prov_id = str(resp["id"]) if isinstance(resp, dict) and resp.get("id") else getattr(resp, "id", None)
+                print(f"[Email] OTP dispatched via Resend")
                 otp_log.record(_event, identifier=email, channel="email",
                                 expires_in=300, meta={"provider": "resend"})
+                record_otp_event(
+                    "otp_dispatch_succeeded",
+                    identifier=email,
+                    purpose=purpose,
+                    channel="email",
+                    provider="resend",
+                    delivery_status="dispatched",
+                    provider_message_id=prov_id,
+                    user_id=user_id,
+                    session_id=session_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "accepted",
+                    email_scope="transactional",
+                    email_category="email_verification",
+                    provider="resend",
+                    user_id=user_id,
+                    recipient_email=email,
+                    provider_message_id=prov_id,
+                    email_subject="Suqafuran Verification Code",
+                    country=country,
+                    city=city,
+                )
                 return True
             except Exception as e:
                 print(f"[Email] Resend failed ({e}), trying SMTP fallback...")
                 otp_log.record("failed", identifier=email, channel="email",
                                 meta={"provider": "resend", "reason": str(e)[:200]})
+                record_otp_event(
+                    "otp_delivery_failed",
+                    identifier=email,
+                    purpose=purpose,
+                    channel="email",
+                    provider="resend",
+                    delivery_status="failed",
+                    failure_category="resend_api_error",
+                    user_id=user_id,
+                    session_id=session_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "failed",
+                    email_scope="transactional",
+                    email_category="email_verification",
+                    provider="resend",
+                    user_id=user_id,
+                    recipient_email=email,
+                    email_subject="Suqafuran Verification Code",
+                    failure_reason=str(e)[:200],
+                    country=country,
+                    city=city,
+                )
 
         # SMTP fallback
         if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+            record_otp_event(
+                "otp_dispatch_started",
+                identifier=email,
+                purpose=purpose,
+                channel="email",
+                provider="smtp",
+                delivery_status="dispatching",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             try:
                 import smtplib
                 from email.mime.multipart import MIMEMultipart
@@ -237,17 +376,68 @@ class EmailService:
                             server.starttls()
                         server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
                         server.sendmail(settings.SMTP_USER, email, msg.as_string())
-                print(f"[Email] OTP sent via SMTP to {email}")
+                print(f"[Email] OTP dispatched via SMTP")
                 otp_log.record(_event, identifier=email, channel="email",
                                 expires_in=300, meta={"provider": "smtp"})
+                record_otp_event(
+                    "otp_dispatch_succeeded",
+                    identifier=email,
+                    purpose=purpose,
+                    channel="email",
+                    provider="smtp",
+                    delivery_status="dispatched",
+                    user_id=user_id,
+                    session_id=session_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "accepted",
+                    email_scope="transactional",
+                    email_category="email_verification",
+                    provider="smtp",
+                    user_id=user_id,
+                    recipient_email=email,
+                    email_subject="Suqafuran Verification Code",
+                    country=country,
+                    city=city,
+                )
                 return True
             except Exception as e:
                 print(f"[Email] SMTP failed: {e}")
                 otp_log.record("failed", identifier=email, channel="email",
                                 meta={"provider": "smtp", "reason": str(e)[:200]})
+                record_otp_event(
+                    "otp_delivery_failed",
+                    identifier=email,
+                    purpose=purpose,
+                    channel="email",
+                    provider="smtp",
+                    delivery_status="failed",
+                    failure_category="smtp_error",
+                    user_id=user_id,
+                    session_id=session_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "failed",
+                    email_scope="transactional",
+                    email_category="email_verification",
+                    provider="smtp",
+                    user_id=user_id,
+                    recipient_email=email,
+                    email_subject="Suqafuran Verification Code",
+                    failure_reason=str(e)[:200],
+                    country=country,
+                    city=city,
+                )
 
         if settings.ENVIRONMENT != "production":
-            print(f"[Email] Dev fallback OTP for {email}: {code}")
             otp_log.record(_event, identifier=email, channel="email",
                             expires_in=300, meta={"mode": "development"})
             return True
@@ -256,8 +446,33 @@ class EmailService:
                         meta={"reason": "no_provider_configured"})
         return False
 
-    def send_reset_code(self, email: str, code: str) -> bool:
-        print(f"[Email] Generated Reset Code for {email}: {code}")
+    def send_reset_code(
+        self,
+        email: str,
+        code: str,
+        *,
+        user_id: Optional[int] = None,
+        platform: str = "web",
+        country: str = "Unknown",
+        region: Optional[str] = None,
+        city: Optional[str] = None,
+    ) -> bool:
+        from app.modules.analytics.communications import record_email_event, record_otp_event
+
+        email = email.strip().lower()
+        record_otp_event(
+            "otp_generated",
+            identifier=email,
+            purpose="password_reset",
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="generated",
+            user_id=user_id,
+            platform=platform,
+            country=country,
+            region=region,
+            city=city,
+        )
         reset_content = f"""
         <div style="background: #fff7ed; border-radius: 12px; padding: 32px; text-align: center; margin: 32px 0; border: 1px solid #ffedd5;">
           <span style="font-size: 42px; font-weight: 900; letter-spacing: 10px; color: #ea580c; font-family: monospace;">{code}</span>
@@ -272,21 +487,99 @@ class EmailService:
         )
 
         if settings.RESEND_API_KEY:
+            record_otp_event(
+                "otp_dispatch_started",
+                identifier=email,
+                purpose="password_reset",
+                channel="email",
+                provider="resend",
+                delivery_status="dispatching",
+                user_id=user_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             try:
                 import resend
                 resend.api_key = settings.RESEND_API_KEY
-                resend.Emails.send({
+                resp = resend.Emails.send({
                     "from": f"{settings.EMAIL_FROM_NAME} <{settings.EMAIL_FROM}>",
                     "to": [email],
                     "subject": "Reset your Suqafuran Password",
                     "html": html_body,
                 })
-                print(f"[Email] Reset code sent via Resend to {email}")
+                prov_id = str(resp["id"]) if isinstance(resp, dict) and resp.get("id") else getattr(resp, "id", None)
+                record_otp_event(
+                    "otp_dispatch_succeeded",
+                    identifier=email,
+                    purpose="password_reset",
+                    channel="email",
+                    provider="resend",
+                    delivery_status="dispatched",
+                    provider_message_id=prov_id,
+                    user_id=user_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "accepted",
+                    email_scope="transactional",
+                    email_category="password_reset",
+                    provider="resend",
+                    user_id=user_id,
+                    recipient_email=email,
+                    provider_message_id=prov_id,
+                    email_subject="Reset your Suqafuran Password",
+                    country=country,
+                    city=city,
+                )
                 return True
             except Exception as e:
                 print(f"[Email] Resend failed for reset code ({e})")
+                record_otp_event(
+                    "otp_delivery_failed",
+                    identifier=email,
+                    purpose="password_reset",
+                    channel="email",
+                    provider="resend",
+                    delivery_status="failed",
+                    failure_category="resend_api_error",
+                    user_id=user_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "failed",
+                    email_scope="transactional",
+                    email_category="password_reset",
+                    provider="resend",
+                    user_id=user_id,
+                    recipient_email=email,
+                    email_subject="Reset your Suqafuran Password",
+                    failure_reason=str(e)[:200],
+                    country=country,
+                    city=city,
+                )
 
         if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+            record_otp_event(
+                "otp_dispatch_started",
+                identifier=email,
+                purpose="password_reset",
+                channel="email",
+                provider="smtp",
+                delivery_status="dispatching",
+                user_id=user_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             try:
                 import smtplib
                 from email.mime.multipart import MIMEMultipart
@@ -306,12 +599,49 @@ class EmailService:
                             server.starttls()
                         server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
                         server.sendmail(settings.SMTP_USER, email, msg.as_string())
-                print(f"[Email] Reset code sent via SMTP to {email}")
+                record_otp_event(
+                    "otp_dispatch_succeeded",
+                    identifier=email,
+                    purpose="password_reset",
+                    channel="email",
+                    provider="smtp",
+                    delivery_status="dispatched",
+                    user_id=user_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
+                record_email_event(
+                    "accepted",
+                    email_scope="transactional",
+                    email_category="password_reset",
+                    provider="smtp",
+                    user_id=user_id,
+                    recipient_email=email,
+                    email_subject="Reset your Suqafuran Password",
+                    country=country,
+                    city=city,
+                )
                 return True
             except Exception as e:
                 print(f"[Email] SMTP failed for reset code: {e}")
+                record_otp_event(
+                    "otp_delivery_failed",
+                    identifier=email,
+                    purpose="password_reset",
+                    channel="email",
+                    provider="smtp",
+                    delivery_status="failed",
+                    failure_category="smtp_error",
+                    user_id=user_id,
+                    platform=platform,
+                    country=country,
+                    region=region,
+                    city=city,
+                )
 
-        print(f"[Email] No email provider available for reset code to {email}")
+        print(f"[Email] No email provider available for reset code")
         return False
 
     def _send_and_log(
@@ -370,6 +700,23 @@ class EmailService:
 
         # Strategy Pattern dispatch governed by Circuit Breakers
         from app.services.email_strategies import email_dispatcher
+        from app.modules.analytics.communications import classify_email_scope_and_category, record_email_event
+
+        scope, category = classify_email_scope_and_category(email_type, campaign_id)
+        camp_name = (metadata or {}).get("campaign_name") or (campaign_id if campaign_id else None)
+        record_email_event(
+            "queued",
+            email_scope=scope,
+            email_category=category,
+            provider=preferred_provider,
+            user_id=user_id,
+            recipient_email=email,
+            tracking_token=log_entry.tracking_token,
+            campaign_id=campaign_id,
+            campaign_name=camp_name,
+            email_subject=subject,
+        )
+
         success, provider, failed_reason = email_dispatcher.dispatch(
             to_email=email,
             subject=subject,
@@ -377,6 +724,7 @@ class EmailService:
             preferred_provider=preferred_provider,
             unsub_url=unsub_url
         )
+        prov_msg_id = getattr(email_dispatcher, "last_message_id", None)
 
         # Local Dev Bypass fallback
         if not success:
@@ -391,6 +739,21 @@ class EmailService:
         else:
             log_entry.status = "sent"
             log_entry.provider_used = provider
+
+        record_email_event(
+            "accepted" if success else "failed",
+            email_scope=scope,
+            email_category=category,
+            provider=(provider or preferred_provider or "resend").lower(),
+            user_id=user_id,
+            recipient_email=email,
+            provider_message_id=prov_msg_id,
+            tracking_token=log_entry.tracking_token,
+            campaign_id=campaign_id,
+            campaign_name=camp_name,
+            email_subject=subject,
+            failure_reason=failed_reason[:200] if failed_reason else None,
+        )
 
         try:
             with Session(engine) as session:

@@ -452,12 +452,35 @@ def forgot_password(
     *,
     db: Session = Depends(deps.get_db),
     email: str = Body(..., embed=True),
+    request: Request,
     background_tasks: BackgroundTasks
 ) -> Any:
     """
     Send password reset code.
     """
-    user = crud_user.get_user_by_email(db, email=email)
+    from app.modules.analytics.communications import record_otp_event
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _detect_platform
+
+    clean_email = email.strip().lower()
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+
+    user = crud_user.get_user_by_email(db, email=clean_email)
+    record_otp_event(
+        "password_reset_requested",
+        identifier=clean_email,
+        purpose="password_reset",
+        channel="email",
+        provider="resend" if settings.RESEND_API_KEY else "smtp",
+        delivery_status="requested",
+        user_id=user.id if user else None,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
     if not user:
         # We don't want to leak if a user exists
         return {"message": "If an account exists with this email, a reset code has been sent"}
@@ -466,8 +489,17 @@ def forgot_password(
     from app.utils.redis import set_reset_token
     from app.services.email_service import email_service
 
-    set_reset_token(email, code)
-    background_tasks.add_task(email_service.send_reset_code, email, code)
+    set_reset_token(clean_email, code)
+    background_tasks.add_task(
+        email_service.send_reset_code,
+        clean_email,
+        code,
+        user_id=user.id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
     
     return {"message": "Password reset code sent"}
 
@@ -486,17 +518,69 @@ def reset_password(
     Reset password using code.
     """
     from app.utils.redis import get_reset_token, delete_reset_token
+    from app.modules.analytics.communications import record_otp_event
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _detect_platform
 
-    stored_code = get_reset_token(email)
+    clean_email = email.strip().lower()
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+    user_lookup = crud_user.get_user_by_email(db, email=clean_email)
+
+    record_otp_event(
+        "otp_verification_attempted",
+        identifier=clean_email,
+        purpose="password_reset",
+        channel="email",
+        provider="resend" if settings.RESEND_API_KEY else "smtp",
+        delivery_status="attempted",
+        user_id=user_lookup.id if user_lookup else None,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
+
+    stored_code = get_reset_token(clean_email)
     if not stored_code or stored_code != code:
+        is_expired = not stored_code
+        record_otp_event(
+            "password_reset_expired" if is_expired else "password_reset_failed",
+            identifier=clean_email,
+            purpose="password_reset",
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="expired" if is_expired else "failed",
+            failure_category="expired_code" if is_expired else "invalid_code",
+            user_id=user_lookup.id if user_lookup else None,
+            platform=plat,
+            country=geo.country,
+            region=geo.region,
+            city=geo.city,
+        )
         raise HTTPException(status_code=400, detail="Invalid or expired reset code")
 
-    user = crud_user.get_user_by_email(db, email=email)
+    user = user_lookup
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
     crud_user.update_user(db, db_obj=user, user_in=UserUpdate(password=new_password))
-    delete_reset_token(email)
+    delete_reset_token(clean_email)
+
+    record_otp_event(
+        "password_reset_completed",
+        identifier=clean_email,
+        purpose="password_reset",
+        channel="email",
+        provider="resend" if settings.RESEND_API_KEY else "smtp",
+        delivery_status="verified",
+        user_id=user.id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
 
     from app.services.email_service import email_service
     from datetime import datetime as _datetime

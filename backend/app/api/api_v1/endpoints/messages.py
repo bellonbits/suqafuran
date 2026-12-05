@@ -2,7 +2,7 @@ import time
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Body, Request
 from sqlmodel import Session, SQLModel
 from app.api import deps
 from app.crud.crud_message import crud_message
@@ -64,6 +64,7 @@ class MessageCreate(SQLModel):
 @router.post("/", response_model=Message)
 def send_message(
     *,
+    request: Request,
     db: Session = Depends(deps.get_db),
     message_in: MessageCreate,
     current_user: User = Depends(deps.get_current_active_user),
@@ -86,6 +87,30 @@ def send_message(
     # 2. Content Moderation
     is_flagged, reason = moderation_service.analyze_message(db, current_user, message_in.content)
     if is_flagged:
+        try:
+            from app.modules.analytics.communications import record_message_event
+            from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+            from app.modules.analytics.identity import account_type_for_user, resolve_account_type
+            from app.modules.analytics.middleware import _detect_platform
+
+            geo = extract_geo_from_request(request)
+            _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+            record_message_event(
+                "message_failed",
+                sender_user_id=current_user.id,
+                recipient_user_id=message_in.receiver_id,
+                conversation_id=existing_conversation.id if existing_conversation else None,
+                listing_id=message_in.listing_id,
+                sender_account_type=account_type_for_user(current_user),
+                recipient_account_type=resolve_account_type(db, message_in.receiver_id),
+                delivery_status="failed",
+                platform=_detect_platform(request, os_name),
+                sender_country=geo.country,
+                sender_city=geo.city,
+                db=db,
+            )
+        except Exception:
+            pass
         if reason == "phone_number_sharing_restricted":
             detail = "Message blocked: Phone numbers cannot be shared in chat. Keep all conversations in-app to protect against scams."
         elif reason == "off_platform_link_restricted":
@@ -96,7 +121,81 @@ def send_message(
             detail = f"Message blocked due to security policy ({reason}). To maintain safety, avoid sharing external contact details."
         raise HTTPException(status_code=403, detail=detail)
 
+    is_new_conv = existing_conversation is None
     msg = crud_message.create(db, obj_in=message_in.model_dump(), sender_id=current_user.id)
+
+    # Record metadata-only messaging analytics (STRICTLY ZERO PRIVATE MESSAGE CONTENT)
+    try:
+        from app.modules.analytics.communications import record_message_event
+        from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+        from app.modules.analytics.identity import account_type_for_user, resolve_account_type
+        from app.modules.analytics.middleware import _detect_platform
+
+        geo = extract_geo_from_request(request)
+        _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+        plat = _detect_platform(request, os_name)
+        s_type = account_type_for_user(current_user)
+        r_type = resolve_account_type(db, message_in.receiver_id)
+        raw_content = message_in.content or ""
+        has_attach = any(tok in raw_content for tok in ("[IMAGE]:", "[VOICE", "res.cloudinary.com", "[PRODUCT_IMAGE]:"))
+        recip_online = is_user_online(message_in.receiver_id)
+        conv_created = existing_conversation.created_at if existing_conversation else msg.created_at
+
+        if is_new_conv:
+            record_message_event(
+                "conversation_started",
+                sender_user_id=current_user.id,
+                recipient_user_id=message_in.receiver_id,
+                message_id=msg.id,
+                conversation_id=msg.conversation_id,
+                listing_id=msg.listing_id,
+                sender_account_type=s_type,
+                recipient_account_type=r_type,
+                delivery_status="accepted",
+                has_attachment=has_attach,
+                platform=plat,
+                sender_country=geo.country,
+                sender_city=geo.city,
+                conversation_created_at=conv_created,
+                db=db,
+            )
+        record_message_event(
+            "message_sent",
+            sender_user_id=current_user.id,
+            recipient_user_id=message_in.receiver_id,
+            message_id=msg.id,
+            conversation_id=msg.conversation_id,
+            listing_id=msg.listing_id,
+            sender_account_type=s_type,
+            recipient_account_type=r_type,
+            delivery_status="delivered" if recip_online else "sent",
+            has_attachment=has_attach,
+            platform=plat,
+            sender_country=geo.country,
+            sender_city=geo.city,
+            conversation_created_at=conv_created,
+            db=db,
+        )
+        if recip_online:
+            record_message_event(
+                "message_delivered",
+                sender_user_id=current_user.id,
+                recipient_user_id=message_in.receiver_id,
+                message_id=msg.id,
+                conversation_id=msg.conversation_id,
+                listing_id=msg.listing_id,
+                sender_account_type=s_type,
+                recipient_account_type=r_type,
+                delivery_status="delivered",
+                has_attachment=has_attach,
+                platform=plat,
+                sender_country=geo.country,
+                sender_city=geo.city,
+                conversation_created_at=conv_created,
+                db=db,
+            )
+    except Exception:
+        pass
 
     sender_name = current_user.full_name or "Someone"
     clean_preview = (msg.content or "").strip()
@@ -321,6 +420,7 @@ def get_conversation(
 @router.post("/{other_user_id}/read")
 def mark_read(
     *,
+    request: Request,
     db: Session = Depends(deps.get_db),
     other_user_id: int,
     current_user: User = Depends(deps.get_current_active_user),
@@ -330,6 +430,32 @@ def mark_read(
     """
     update_user_heartbeat(current_user.id)
     crud_message.mark_as_read(db, user_id=current_user.id, other_user_id=other_user_id)
+    try:
+        from datetime import timezone as _tz
+        from app.modules.analytics.communications import record_message_event
+        from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+        from app.modules.analytics.identity import account_type_for_user, resolve_account_type
+        from app.modules.analytics.middleware import _detect_platform
+
+        geo = extract_geo_from_request(request)
+        _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+        conv = crud_message.get_conversation_for_pair(db, user_a_id=current_user.id, user_b_id=other_user_id)
+        record_message_event(
+            "message_read",
+            sender_user_id=other_user_id,
+            recipient_user_id=current_user.id,
+            conversation_id=conv.id if conv else None,
+            sender_account_type=resolve_account_type(db, other_user_id),
+            recipient_account_type=account_type_for_user(current_user),
+            delivery_status="read",
+            platform=_detect_platform(request, os_name),
+            recipient_country=geo.country,
+            recipient_city=geo.city,
+            read_at=datetime.now(_tz.utc),
+            db=db,
+        )
+    except Exception:
+        pass
     return {"ok": True}
 
 

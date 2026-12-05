@@ -47,6 +47,44 @@ ALLOWED_EVENT_NAMES = frozenset({
     "listing_image_uploaded",
     "listing_published",
     "listing_viewed",
+    # OTP & verification lifecycle (zero OTP values)
+    "otp_requested",
+    "otp_generated",
+    "otp_dispatch_started",
+    "otp_dispatch_succeeded",
+    "otp_delivery_confirmed",
+    "otp_delivery_failed",
+    "otp_verification_attempted",
+    "otp_verification_succeeded",
+    "otp_verification_failed",
+    "otp_expired",
+    "otp_resent",
+    # Password reset lifecycle (zero reset tokens)
+    "password_reset_requested",
+    "password_reset_completed",
+    "password_reset_failed",
+    "password_reset_expired",
+    # Email communication lifecycle
+    "email_queued",
+    "email_sending_started",
+    "email_accepted",
+    "email_delivered",
+    "email_bounced",
+    "email_failed",
+    "email_deferred",
+    "email_complained",
+    "email_opened",
+    "email_clicked",
+    "email_unsubscribed",
+    # Messaging metadata lifecycle (zero message contents)
+    "message_sent",
+    "message_accepted",
+    "message_delivered",
+    "message_read",
+    "message_failed",
+    "conversation_started",
+    "conversation_reopened",
+    "conversation_archived",
     # Technical telemetry
     "frontend_error",
 })
@@ -123,6 +161,16 @@ class AnalyticsEventIn(BaseModel):
     utm_medium: Optional[str] = Field(default=None, max_length=100)
     utm_campaign: Optional[str] = Field(default=None, max_length=120)
     referrer: Optional[str] = Field(default=None, max_length=500)
+    # Extended schema references (never trust client-supplied user_id; derived server-side)
+    account_type: Optional[str] = Field(default=None, max_length=32)
+    source: Optional[str] = Field(default="web_sdk", max_length=32)
+    campaign_id: Optional[str] = Field(default=None, max_length=120)
+    email_event_id: Optional[str] = Field(default=None, max_length=120)
+    message_id: Optional[int] = Field(default=None)
+    conversation_id: Optional[int] = Field(default=None)
+    sender_user_id: Optional[int] = Field(default=None)
+    recipient_user_id: Optional[int] = Field(default=None)
+    delivery_status: Optional[str] = Field(default=None, max_length=32)
     is_test: bool = Field(default=False)
 
     @field_validator("event_id")

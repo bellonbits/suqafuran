@@ -145,11 +145,24 @@ class AfricasTalkingService:
         self.redis.incr(key)
         self.redis.expire(key, 300)  # 5 minutes
 
-    def send_verification_code(self, phone: str, is_resend: bool = False) -> bool:
+    def send_verification_code(
+        self,
+        phone: str,
+        is_resend: bool = False,
+        *,
+        purpose: str = "phone_verification",
+        platform: str = "web",
+        country: str = "Unknown",
+        region: Optional[str] = None,
+        city: Optional[str] = None,
+        session_id: Optional[str] = None,
+        user_id: Optional[int] = None,
+    ) -> bool:
         """
         Generate, store and send a verification code via Premium SMS.
         """
         from app.services.otp_log_service import otp_log
+        from app.modules.analytics.communications import record_otp_event
 
         try:
             # Normalize phone number
@@ -158,16 +171,75 @@ class AfricasTalkingService:
             print(f"[AT] Phone normalization error: {e}")
             otp_log.record("failed", identifier=phone, channel="sms",
                            meta={"reason": f"phone_normalization_error: {e}"})
+            record_otp_event(
+                "otp_delivery_failed",
+                identifier=phone,
+                purpose=purpose,
+                channel="sms",
+                provider="africastalking",
+                delivery_status="failed",
+                failure_category="phone_normalization_error",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             return False
+
+        record_otp_event(
+            "otp_resent" if is_resend else "otp_requested",
+            identifier=normalized_phone,
+            purpose=purpose,
+            channel="sms",
+            provider="africastalking",
+            delivery_status="requested",
+            user_id=user_id,
+            session_id=session_id,
+            platform=platform,
+            country=country,
+            region=region,
+            city=city,
+        )
 
         # Check rate limit
         if not self.check_rate_limit(normalized_phone):
             otp_log.record("failed", identifier=normalized_phone, channel="sms",
                            meta={"reason": "rate_limit_exceeded"})
+            record_otp_event(
+                "otp_delivery_failed",
+                identifier=normalized_phone,
+                purpose=purpose,
+                channel="sms",
+                provider="africastalking",
+                delivery_status="failed",
+                failure_category="rate_limit_exceeded",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             return False
 
         # Generate secure OTP
         code = self.generate_otp()
+        record_otp_event(
+            "otp_generated",
+            identifier=normalized_phone,
+            purpose=purpose,
+            channel="sms",
+            provider="africastalking",
+            delivery_status="generated",
+            user_id=user_id,
+            session_id=session_id,
+            platform=platform,
+            country=country,
+            region=region,
+            city=city,
+        )
 
         # Store in Redis with 5 minute expiry
         self._ensure_redis()
@@ -196,7 +268,20 @@ class AfricasTalkingService:
         try:
             message = f"Your Suqafuran verification code is: {code}"
 
-            print(f"[AT] Sending Premium SMS to {normalized_phone}")
+            record_otp_event(
+                "otp_dispatch_started",
+                identifier=normalized_phone,
+                purpose=purpose,
+                channel="sms",
+                provider="africastalking",
+                delivery_status="dispatching",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
 
             if self.username == "sandbox":
                 response = self.sms.send(message, [normalized_phone])
@@ -207,35 +292,92 @@ class AfricasTalkingService:
                     sender_id=self.sender_id
                 )
 
-            print(f"[AT] SMS Response: {response}")
-
             if response and 'SMSMessageData' in response:
                 recipients = response['SMSMessageData'].get('Recipients', [])
                 if recipients:
                     status_code = recipients[0].get('statusCode', 0)
+                    msg_id = str(recipients[0].get('messageId') or "") or None
                     if status_code in [100, 101, 102]:
-                        print(f"[AT] SMS sent successfully. Status: {status_code}")
                         event = "resent" if is_resend else "sent"
                         otp_log.record(event, identifier=normalized_phone, channel="sms",
                                        expires_in=300,
                                        meta={"provider_status": status_code})
+                        record_otp_event(
+                            "otp_dispatch_succeeded",
+                            identifier=normalized_phone,
+                            purpose=purpose,
+                            channel="sms",
+                            provider="africastalking",
+                            delivery_status="dispatched",
+                            provider_message_id=msg_id,
+                            user_id=user_id,
+                            session_id=session_id,
+                            platform=platform,
+                            country=country,
+                            region=region,
+                            city=city,
+                        )
                         return True
                     else:
-                        print(f"[AT] SMS failed. Status code: {status_code}")
                         otp_log.record("failed", identifier=normalized_phone, channel="sms",
                                        meta={"provider_status": status_code})
+                        record_otp_event(
+                            "otp_delivery_failed",
+                            identifier=normalized_phone,
+                            purpose=purpose,
+                            channel="sms",
+                            provider="africastalking",
+                            delivery_status="failed",
+                            failure_category=f"at_status_{status_code}",
+                            provider_message_id=msg_id,
+                            user_id=user_id,
+                            session_id=session_id,
+                            platform=platform,
+                            country=country,
+                            region=region,
+                            city=city,
+                        )
                         if self.environment == "production":
                             return False
 
             event = "resent" if is_resend else "sent"
             otp_log.record(event, identifier=normalized_phone, channel="sms",
                            expires_in=300, meta={"provider_response": str(response)[:200]})
+            record_otp_event(
+                "otp_dispatch_succeeded",
+                identifier=normalized_phone,
+                purpose=purpose,
+                channel="sms",
+                provider="africastalking",
+                delivery_status="dispatched",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
             return True
 
         except Exception as e:
             print(f"\n[AT] SMS SENDING FAILED: {e}")
             otp_log.record("failed", identifier=normalized_phone, channel="sms",
                            meta={"reason": str(e)[:300]})
+            record_otp_event(
+                "otp_delivery_failed",
+                identifier=normalized_phone,
+                purpose=purpose,
+                channel="sms",
+                provider="africastalking",
+                delivery_status="failed",
+                failure_category="africastalking_exception",
+                user_id=user_id,
+                session_id=session_id,
+                platform=platform,
+                country=country,
+                region=region,
+                city=city,
+            )
 
             if self.environment == "production":
                 return False

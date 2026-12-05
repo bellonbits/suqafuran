@@ -64,6 +64,8 @@ Ensure the following variables are present in `.env` on the production server:
 | `GRAFANA_ADMIN_USER` | `admin` | Grafana administrator username |
 | `GRAFANA_ADMIN_PASSWORD` | *(required — strong random secret)* | Grafana administrator password |
 | `REDIS_URL` | `redis://redis:6379/0` | Redis URL used for active sessions, deduplication, and live WS Pub/Sub |
+| `RESEND_WEBHOOK_SECRET` | `whsec_...` | Svix signing secret from Resend Dashboard for `POST /api/v1/analytics/webhooks/resend` |
+| `GEOIP_DB_PATH` | *(optional)* | Path to local MaxMind GeoLite2 `.mmdb` file for offline city-level IP enrichment |
 
 ---
 
@@ -71,16 +73,21 @@ Ensure the following variables are present in `.env` on the production server:
 
 Because Alembic has two diverged historical heads in this repository, the Visitor Intelligence schema is applied via **both** a versioned idempotent SQL migration and FastAPI startup auto-DDL (`ensure_visitor_intelligence_schema` in `backend/app/main.py`):
 
-### Tables Created
-1. `analytics_session` — Session metadata, coarse GeoIP, platform/device/OS/browser, acquisition channel/UTM, page views, duration, and `is_test` isolation flag.
-2. `visitor_analytics_event` — Standardized idempotent event stream (`event_id` PK) across Web, Android, and iOS. *(Named `visitor_analytics_event` intentionally to avoid colliding with the legacy `subscription_features.py` table `analytics_event`.)*
-3. `analytics_search_log` — Dedicated search demand, zero-result/low-result gap tracking, and 15-minute session attribution (`clicked_result`, `opened_product`, `contacted_seller`).
-4. `analytics_daily_summary` — Pre-aggregated daily rollups keyed by `(metric_date, platform, country, traffic_channel)` for fast multi-month Grafana queries.
+### Tables Created (Migrations `009` + `010`)
+1. `analytics_session` — Session metadata, coarse GeoIP, platform/device/OS/browser, `account_type`, `current_activity`, engagement counters (`searches_count`, `products_viewed_count`), acquisition channel/UTM, and `is_test` isolation flag.
+2. `visitor_analytics_event` — Standardized idempotent event stream (`event_id` PK) across Web, Android, and iOS, plus non-PII references (`account_type`, `source`, `campaign_id`, `email_event_id`, `message_id`, `conversation_id`, `sender_user_id`, `recipient_user_id`, `delivery_status`). *(Named `visitor_analytics_event` intentionally to avoid colliding with the legacy `subscription_features.py` table `analytics_event`.)*
+3. `analytics_search_log` — Dedicated search demand, zero-result/low-result gap tracking, and 15-minute session attribution.
+4. `analytics_daily_summary` — Pre-aggregated daily rollups for fast multi-month Grafana queries.
+5. `analytics_identity_link` — Consented anonymous-to-authenticated visitor identity link ledger.
+6. `analytics_otp_event` — OTP and password-reset lifecycle metadata (strictly zero OTP values or reset tokens).
+7. `analytics_email_event` — Transactional & marketing email delivery, bounce, complaint, scanner-filtered measured open/click, and unsubscribe tracking.
+8. `analytics_message_event` — Metadata-only messaging activity & conversation relationships (strictly zero private message text or attachment contents).
 
-### Running the SQL Migration Manually (Recommended Before Container Restart)
+### Running SQL Migrations Manually (Recommended Before Container Restart)
 ```bash
 psql "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_SERVER}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=${POSTGRES_SSLMODE:-require}" \
-  -f backend/migrations/009_visitor_intelligence_analytics.sql
+  -f backend/migrations/009_visitor_intelligence_analytics.sql \
+  -f backend/migrations/010_extended_identity_comms_geo.sql
 ```
 
 ---
@@ -162,6 +169,11 @@ All dashboards are provisioned under `monitoring/grafana/provisioning/dashboards
 | 05 | **Suqafuran 05 — Marketplace Performance** | `sqf-05-marketplace` | PostgreSQL | Product views, favourites, seller contacts, published listings, top viewed listings, high-views/low-engagement listings, top categories, top active shops/sellers, seller activation rate & time-to-first-listing, demand by location |
 | 06 | **Suqafuran 06 — Acquisition & Retention** | `sqf-06-acquisition-retention` | PostgreSQL | Traffic channel breakdown (direct/organic/paid/social/referral/campaign), UTM campaign performance, top external referrers, daily new vs returning visitors, weekly retention cohorts |
 | 07 | **Suqafuran 07 — Technical Monitoring** | `sqf-07-technical-monitoring` | Prometheus + PostgreSQL + Jaeger | API availability, req/sec, 5xx error rate, p50/p95/p99 latency, frontend runtime errors, host CPU/RAM/disk (`node-exporter`), Redis memory/hit-rate/connections (`redis-exporter`), PostgreSQL connection pool vs 25-connection limit, Celery worker task failures, slow API endpoints |
+| 08 | **Suqafuran 08 — Registered Visitor Intelligence** | `sqf-08-registered-visitors` | Prometheus + PostgreSQL | Live registered vs anonymous visitors, filterable visitor table with DB full names, buyer/seller engagement, geographic breakdown, consented identity-linking history |
+| 09 | **Suqafuran 09 — Authentication, OTP & Password Reset Intelligence** | `sqf-09-auth-otp-reset` | PostgreSQL | OTP requested/generated/dispatched/confirmed-delivered/failed/verified/expired/resent by purpose/provider/geo, password reset tracking, suspicious reset flags (zero OTPs or reset tokens) |
+| 10 | **Suqafuran 10 — Email & Campaign Intelligence** | `sqf-10-email-campaigns` | PostgreSQL | Transactional email by category & provider (Resend/Brevo/SMTP), marketing campaigns, bounce/complaint/unsubscribe tracking, scanner-filtered measured opens & clicks, restricted recipient engagement report |
+| 11 | **Suqafuran 11 — Messaging Intelligence** | `sqf-11-messaging` | PostgreSQL | Metadata-only messaging volume, active senders/recipients, buyer↔seller relationships with registered names, delivery/read status, response times, city/platform activity (zero private message text) |
+| 12 | **Suqafuran 12 — City Intelligence** | `sqf-12-city-intel` | PostgreSQL | Interactive city-level map, dynamic Kenyan & global city resolution (with explicit `Unknown City` fallback), live/registered/anonymous visitors, searches, popular products, conversion, seller activity, messaging & campaign engagement by city |
 
 ---
 
@@ -181,7 +193,17 @@ All dashboards are provisioned under `monitoring/grafana/provisioning/dashboards
 | `GET /api/v1/analytics/sellers` | Admin JWT | — | Top active shops, daily new listings trend, seller activation speed |
 | `GET /api/v1/analytics/acquisition` | Admin JWT | — | Traffic channels, UTM campaigns, external referrers |
 | `GET /api/v1/analytics/retention` | Admin JWT | — | Daily new vs returning split and weekly visitor retention cohorts |
-| `DELETE /api/v1/analytics/privacy/user/{user_id}` | Admin JWT (+ AuditLog) | — | Unlinks `user_id` across analytics tables on account deletion (GDPR) |
+| `DELETE /api/v1/analytics/privacy/user/{user_id}` | Admin JWT (+ AuditLog) | — | Unlinks `user_id` across all analytics tables on account deletion (GDPR / Kenya DPA) |
+| `GET /api/v1/analytics/visitors/live` | Identity Admin (+ AuditLog) | — | Filterable live visitor table with DB registered names & anonymous visitors |
+| `GET /api/v1/analytics/visitors/{visitor_key}/profile` | Identity Admin (+ AuditLog) | — | Authorized visitor activity profile (by `user_id` or `anonymous_id`) |
+| `GET /api/v1/analytics/otp` | Security Admin (+ AuditLog) | — | OTP lifecycle, provider delivery, latency & failure breakdown (zero OTP codes) |
+| `GET /api/v1/analytics/password-resets` | Security Admin (+ AuditLog) | — | Password reset analytics & suspicious activity flags (zero tokens) |
+| `GET /api/v1/analytics/emails/transactional` | Comms Admin (+ AuditLog) | — | Transactional email delivery & scanner-filtered engagement by category/provider |
+| `GET /api/v1/analytics/emails/campaigns` | Comms Admin (+ AuditLog) | — | Marketing campaign performance & restricted recipient engagement report |
+| `POST /api/v1/analytics/webhooks/resend` | Svix HMAC-SHA256 | — | Verified, deduplicated Resend delivery/bounce/complaint/open/click webhook receiver |
+| `GET /api/v1/analytics/messaging` | Comms Admin (+ AuditLog) | — | Metadata-only messaging analytics & buyer↔seller relationships (zero content) |
+| `GET /api/v1/analytics/messaging/conversations/{id}` | Comms Admin (+ AuditLog) | — | Metadata-only conversation activity timeline (zero private message text) |
+| `GET /api/v1/analytics/cities` | Admin JWT | — | City-level geographic intelligence across all 10 business & engagement dimensions |
 
 ---
 

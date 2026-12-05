@@ -1,12 +1,22 @@
 """Trusted Cloudflare/proxy GeoIP enrichment, User-Agent parsing, and bot filtering."""
 
 from dataclasses import dataclass
+import json
+import logging
+import os
 import re
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 from urllib.parse import urlparse
+import urllib.request
 
 from fastapi import Request
 from app.utils.security_alerts import COUNTRY_NAMES, get_real_client_ip, is_private_ip
+
+logger = logging.getLogger(__name__)
+
+# Bounded in-memory IP geolocation cache (24h entries also cached in Redis when available)
+_CITY_GEO_CACHE: Dict[str, "GeoInfo"] = {}
+_CITY_GEO_CACHE_MAX = 5000
 
 
 # Coarse country capital centroids (used strictly as approximate fallback when CF lat/lon absent)
@@ -152,9 +162,176 @@ def extract_geo_from_request(request: Request) -> GeoInfo:
     # Check if IP is private (local dev/testing)
     ip = get_real_client_ip(request)
     if is_private_ip(ip):
-        return GeoInfo(country="Local", country_code="LO", trusted_source="local")
+        return GeoInfo(country="Local", country_code="LO", city="Unknown City", trusted_source="local")
 
-    return GeoInfo(country="Unknown", trusted_source="none")
+    return GeoInfo(country="Unknown", city="Unknown City", trusted_source="none")
+
+
+def enrich_city_geolocation(geo: GeoInfo, client_ip: Optional[str]) -> GeoInfo:
+    """
+    Server-side city-level IP geolocation enrichment (called asynchronously inside
+    background telemetry workers — never blocks customer HTTP responses and NEVER
+    infers a visitor's city from their registered account address).
+
+    Resolution order:
+    1. Keep trusted Cloudflare CF-IPCity / CF-Region / CF-IPLatitude if already present.
+    2. Check Redis (24h TTL) & bounded in-memory cache for public IPs.
+    3. Optional local MaxMind GeoLite2 .mmdb database if GEOIP_DB_PATH is configured.
+    4. Cached server-side lookup via ip-api.com (skipped in testing & private IPs).
+    5. Fall back explicitly to "Unknown City" rather than inventing a city.
+    """
+    if geo.city and geo.city != "Unknown City":
+        return geo
+
+    if not client_ip or is_private_ip(client_ip):
+        return GeoInfo(
+            country=geo.country,
+            country_code=geo.country_code,
+            region=geo.region,
+            city=geo.city or "Unknown City",
+            latitude=geo.latitude,
+            longitude=geo.longitude,
+            trusted_source=geo.trusted_source,
+        )
+
+    # 1. Fast in-memory cache
+    cached = _CITY_GEO_CACHE.get(client_ip)
+    if cached is not None:
+        return GeoInfo(
+            country=geo.country if geo.country != "Unknown" else cached.country,
+            country_code=geo.country_code or cached.country_code,
+            region=geo.region or cached.region,
+            city=cached.city or "Unknown City",
+            latitude=geo.latitude if geo.latitude is not None else cached.latitude,
+            longitude=geo.longitude if geo.longitude is not None else cached.longitude,
+            trusted_source=geo.trusted_source if geo.trusted_source != "none" else cached.trusted_source,
+        )
+
+    # 2. Redis 24h cache
+    try:
+        from app.modules.analytics.session_manager import session_manager
+        r = session_manager._ensure_redis()
+        if r is not None:
+            raw = r.get(f"vi:geoip:{client_ip}")
+            if raw:
+                d = json.loads(raw)
+                resolved = GeoInfo(
+                    country=geo.country if geo.country != "Unknown" else d.get("country", "Unknown"),
+                    country_code=geo.country_code or d.get("country_code"),
+                    region=geo.region or d.get("region"),
+                    city=d.get("city") or "Unknown City",
+                    latitude=d.get("latitude") if d.get("latitude") is not None else geo.latitude,
+                    longitude=d.get("longitude") if d.get("longitude") is not None else geo.longitude,
+                    trusted_source=geo.trusted_source if geo.trusted_source != "none" else "ip_geo_cache",
+                )
+                if len(_CITY_GEO_CACHE) >= _CITY_GEO_CACHE_MAX:
+                    _CITY_GEO_CACHE.clear()
+                _CITY_GEO_CACHE[client_ip] = resolved
+                return resolved
+    except Exception:
+        pass
+
+    # Skip remote network lookup during automated tests
+    if os.getenv("TESTING", "").lower() == "true" or os.getenv("ENVIRONMENT") == "testing":
+        return GeoInfo(
+            country=geo.country,
+            country_code=geo.country_code,
+            region=geo.region,
+            city=geo.city or "Unknown City",
+            latitude=geo.latitude,
+            longitude=geo.longitude,
+            trusted_source=geo.trusted_source,
+        )
+
+    # 3. Optional local MaxMind GeoLite2 .mmdb lookup
+    mmdb_path = os.getenv("GEOIP_DB_PATH")
+    if mmdb_path and os.path.exists(mmdb_path):
+        try:
+            import geoip2.database  # type: ignore
+            with geoip2.database.Reader(mmdb_path) as reader:
+                rec = reader.city(client_ip)
+                cc = (rec.country.iso_code or "").upper() or geo.country_code
+                c_name = COUNTRY_NAMES.get(cc, rec.country.name or geo.country) if cc else geo.country
+                city_name = (rec.city.name or "").strip()[:64] or "Unknown City"
+                reg_name = (rec.subdivisions.most_specific.name or "").strip()[:64] or geo.region
+                lat = round(float(rec.location.latitude), 2) if rec.location.latitude is not None else geo.latitude
+                lon = round(float(rec.location.longitude), 2) if rec.location.longitude is not None else geo.longitude
+                resolved = GeoInfo(
+                    country=c_name,
+                    country_code=cc,
+                    region=reg_name,
+                    city=city_name,
+                    latitude=lat,
+                    longitude=lon,
+                    trusted_source="maxmind",
+                )
+                _cache_geo(client_ip, resolved)
+                return resolved
+        except Exception as e:
+            logger.debug(f"[VisitorIntelligence] MaxMind lookup failed for {client_ip}: {e}")
+
+    # 4. Dynamic server-side IP geolocation lookup (resolves Nairobi, Mombasa, Kisumu, etc. dynamically)
+    try:
+        url = f"http://ip-api.com/json/{client_ip}?fields=status,country,countryCode,regionName,city,lat,lon"
+        req = urllib.request.Request(url, headers={"User-Agent": "Suqafuran-CityGeoIP/1.0"})
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("status") == "success":
+                cc = (data.get("countryCode") or "").strip().upper() or geo.country_code
+                c_name = COUNTRY_NAMES.get(cc, data.get("country") or geo.country) if cc else geo.country
+                city_name = (data.get("city") or "").strip()[:64] or "Unknown City"
+                reg_name = (data.get("regionName") or "").strip()[:64] or geo.region
+                lat = round(float(data["lat"]), 2) if data.get("lat") is not None else geo.latitude
+                lon = round(float(data["lon"]), 2) if data.get("lon") is not None else geo.longitude
+                if (lat is None or lon is None) and cc in COUNTRY_CENTROIDS:
+                    lat, lon = COUNTRY_CENTROIDS[cc]
+                resolved = GeoInfo(
+                    country=c_name,
+                    country_code=cc,
+                    region=reg_name,
+                    city=city_name,
+                    latitude=lat,
+                    longitude=lon,
+                    trusted_source="ip_api",
+                )
+                _cache_geo(client_ip, resolved)
+                return resolved
+    except Exception as e:
+        logger.debug(f"[VisitorIntelligence] IP city lookup skipped for {client_ip}: {e}")
+
+    return GeoInfo(
+        country=geo.country,
+        country_code=geo.country_code,
+        region=geo.region,
+        city=geo.city or "Unknown City",
+        latitude=geo.latitude,
+        longitude=geo.longitude,
+        trusted_source=geo.trusted_source,
+    )
+
+
+def _cache_geo(ip: str, info: GeoInfo) -> None:
+    if len(_CITY_GEO_CACHE) >= _CITY_GEO_CACHE_MAX:
+        _CITY_GEO_CACHE.clear()
+    _CITY_GEO_CACHE[ip] = info
+    try:
+        from app.modules.analytics.session_manager import session_manager
+        r = session_manager._ensure_redis()
+        if r is not None:
+            r.set(
+                f"vi:geoip:{ip}",
+                json.dumps({
+                    "country": info.country,
+                    "country_code": info.country_code,
+                    "region": info.region,
+                    "city": info.city,
+                    "latitude": info.latitude,
+                    "longitude": info.longitude,
+                }),
+                ex=86400,
+            )
+    except Exception:
+        pass
 
 
 def parse_user_agent(ua: Optional[str]) -> Tuple[str, str, str, bool]:

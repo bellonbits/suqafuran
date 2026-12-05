@@ -26,6 +26,10 @@ from sqlmodel import SQLModel, Session, select
 import yaml
 
 from app.api import deps
+from app.models.audit import AuditLog
+from app.models.listing import Listing
+from app.models.user import User
+from app.modules.analytics import communications as vi_comms
 from app.modules.analytics import event_processor
 from app.modules.analytics.geoip import (
     GeoInfo,
@@ -34,9 +38,14 @@ from app.modules.analytics.geoip import (
     is_trusted_cloudflare_request,
     parse_user_agent,
 )
+from app.modules.analytics.identity import link_anonymous_session_to_user
 from app.modules.analytics.models import (
     AnalyticsDailySummary,
+    AnalyticsEmailEvent,
     AnalyticsEvent,
+    AnalyticsIdentityLink,
+    AnalyticsMessageEvent,
+    AnalyticsOtpEvent,
     AnalyticsSearchLog,
     AnalyticsSession,
 )
@@ -178,15 +187,23 @@ class _IsolatedAnalyticsTestCase(unittest.TestCase):
         SQLModel.metadata.create_all(
             self.test_engine,
             tables=[
+                User.__table__,
+                AuditLog.__table__,
+                Listing.__table__,
                 AnalyticsSession.__table__,
                 AnalyticsEvent.__table__,
                 AnalyticsSearchLog.__table__,
                 AnalyticsDailySummary.__table__,
+                AnalyticsIdentityLink.__table__,
+                AnalyticsOtpEvent.__table__,
+                AnalyticsEmailEvent.__table__,
+                AnalyticsMessageEvent.__table__,
             ],
         )
         self.fake_redis = FakeRedis()
         self._patchers = [
             patch.object(event_processor, "engine", self.test_engine),
+            patch.object(vi_comms, "engine", self.test_engine),
             patch.object(session_manager, "redis", self.fake_redis),
             patch.object(session_manager, "_local_dedup", set()),
             patch.object(session_manager, "_local_feed", []),
@@ -375,7 +392,7 @@ class TestGeoAndUserAgentEnrichment(unittest.TestCase):
         geo = extract_geo_from_request(req)
         self.assertEqual(geo.trusted_source, "none")
         self.assertEqual(geo.country, "Unknown")
-        self.assertIsNone(geo.city)
+        self.assertEqual(geo.city, "Unknown City")
 
     def test_user_agent_parsing_and_bot_detection(self):
         self.assertEqual(
@@ -812,10 +829,10 @@ class TestAPIEndpointsAndAuthorization(_IsolatedAnalyticsTestCase):
 class TestMonitoringConfigIntegrity(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
 
-    def test_seven_grafana_dashboards_valid_and_safe(self):
+    def test_twelve_grafana_dashboards_valid_and_safe(self):
         dash_dir = self.REPO_ROOT / "monitoring/grafana/provisioning/dashboards/json"
         files = sorted(glob.glob(str(dash_dir / "*.json")))
-        self.assertEqual(len(files), 7)
+        self.assertEqual(len(files), 12)
 
         valid_ds_uids = {"prometheus", "postgres", "jaeger"}
         seen_uids = set()
@@ -915,6 +932,342 @@ class TestServerSideAutoTelemetry(_IsolatedAnalyticsTestCase):
         self.assertEqual(ACTIVE_VISITORS_GAUGE.labels(platform="web")._value.get(), 2.0)
         self.assertEqual(ACTIVE_REGISTERED_VISITORS_GAUGE._value.get(), 1.0)
         self.assertEqual(ACTIVE_ANONYMOUS_VISITORS_GAUGE._value.get(), 1.0)
+
+
+# ─── 7. Extended Identity, OTP/Reset, Email/Webhook, Messaging & City Tests ──
+
+class TestExtendedIdentityCommsAndCityIntelligence(_IsolatedAnalyticsTestCase):
+    def _seed_users(self, db: Session):
+        buyer = User(
+            id=101,
+            full_name="Amina Hassan",
+            email="amina@example.com",
+            phone="+254711000101",
+            is_active=True,
+            is_admin=False,
+        )
+        seller = User(
+            id=202,
+            full_name="Kamau Electronics",
+            business_name="Kamau Tech Hub",
+            email="kamau@example.com",
+            phone="+254711000202",
+            is_active=True,
+            is_admin=False,
+        )
+        admin = User(
+            id=1,
+            full_name="Suqafuran Admin",
+            email="admin@suqafuran.com",
+            is_active=True,
+            is_admin=True,
+        )
+        db.add(buyer)
+        db.add(seller)
+        db.add(admin)
+        db.commit()
+        return (
+            SimpleNamespace(id=101, full_name="Amina Hassan", is_active=True, is_admin=False),
+            SimpleNamespace(id=202, full_name="Kamau Electronics", is_active=True, is_admin=False),
+            SimpleNamespace(id=1, full_name="Suqafuran Admin", is_active=True, is_admin=True),
+        )
+
+    def test_visitor_identification_and_anonymous_to_registered_linking(self):
+        with Session(self.test_engine) as db:
+            buyer, _, admin = self._seed_users(db)
+
+        geo_nbo = GeoInfo(
+            country="Kenya",
+            country_code="KE",
+            region="Nairobi",
+            city="Nairobi",
+            latitude=-1.29,
+            longitude=36.82,
+            trusted_source="cloudflare",
+        )
+        # 1. Anonymous visitor browses and searches before logging in
+        anon_events = [
+            AnalyticsEventIn(
+                event_id=str(uuid.uuid4()),
+                event_name="page_view",
+                session_id="sess_link_01",
+                anonymous_id="anon_link_01",
+                platform="web",
+                page_url="/",
+            ),
+            AnalyticsEventIn(
+                event_id=str(uuid.uuid4()),
+                event_name="search_results",
+                session_id="sess_link_01",
+                anonymous_id="anon_link_01",
+                platform="web",
+                event_properties={"query": "laptop", "results_count": 5},
+            ),
+        ]
+        event_processor.persist_events_batch(
+            anon_events,
+            authenticated_user_id=None,
+            geo=geo_nbo,
+            device_type="desktop",
+            os_name="macOS",
+            browser_name="Chrome",
+        )
+
+        admin_app = _build_test_app(self.test_engine, current_user_override=lambda: admin)
+        admin_client = TestClient(admin_app)
+
+        # Before login -> appears as Anonymous Visitor
+        r_before = admin_client.get("/api/v1/analytics/visitors/live?visitor_type=anonymous")
+        self.assertEqual(r_before.status_code, 200)
+        visitors_before = r_before.json()["visitors"]
+        self.assertEqual(len(visitors_before), 1)
+        self.assertEqual(visitors_before[0]["visitor_name"], "Anonymous Visitor")
+        self.assertEqual(visitors_before[0]["city"], "Nairobi")
+
+        # 2. Visitor logs in -> eligible anonymous session linked to Amina Hassan (user_id=101)
+        with Session(self.test_engine) as db:
+            linked = link_anonymous_session_to_user(
+                db, anonymous_id="anon_link_01", session_id="sess_link_01", user_id=101, reason="password_login"
+            )
+            self.assertEqual(linked, 2)
+
+        # After login -> appears under registered DB full_name with linked searches & page views
+        r_after = admin_client.get("/api/v1/analytics/visitors/live?visitor_type=registered&city=Nairobi")
+        self.assertEqual(r_after.status_code, 200)
+        visitors_after = r_after.json()["visitors"]
+        self.assertEqual(len(visitors_after), 1)
+        self.assertEqual(visitors_after[0]["visitor_name"], "Amina Hassan")
+        self.assertEqual(visitors_after[0]["account_type"], "buyer")
+        self.assertEqual(visitors_after[0]["searches_count"], 1)
+
+        # Profile drill-down works and logs an audit entry
+        r_prof = admin_client.get("/api/v1/analytics/visitors/101/profile")
+        self.assertEqual(r_prof.status_code, 200)
+        self.assertEqual(r_prof.json()["account"]["full_name"], "Amina Hassan")
+        self.assertEqual(len(r_prof.json()["recent_searches"]), 1)
+
+        with Session(self.test_engine) as db:
+            audits = db.execute(text("SELECT action FROM auditlog WHERE action = 'ANALYTICS_IDENTITY_ACCESS'")).all()
+            self.assertGreaterEqual(len(audits), 2)
+
+    def test_otp_password_reset_and_resend_webhook_signature_verification(self):
+        import base64
+        import hashlib
+        import hmac
+
+        with Session(self.test_engine) as db:
+            buyer, _, admin = self._seed_users(db)
+
+            # 1. OTP lifecycle (registration via Resend)
+            vi_comms.record_otp_event(
+                "otp_requested", identifier="amina@example.com", purpose="registration",
+                channel="email", provider="resend", platform="android", country="Kenya", city="Mombasa", db=db,
+            )
+            vi_comms.record_otp_event(
+                "otp_generated", identifier="amina@example.com", purpose="registration",
+                channel="email", provider="resend", delivery_status="generated", platform="android", country="Kenya", city="Mombasa", db=db,
+            )
+            vi_comms.record_otp_event(
+                "otp_dispatch_succeeded", identifier="amina@example.com", purpose="registration",
+                channel="email", provider="resend", delivery_status="dispatched",
+                provider_message_id="re_msg_otp_001", platform="android", country="Kenya", city="Mombasa", db=db,
+            )
+            vi_comms.record_otp_event(
+                "otp_verification_succeeded", identifier="amina@example.com", purpose="registration",
+                channel="email", provider="resend", delivery_status="verified",
+                user_id=101, platform="android", country="Kenya", city="Mombasa", db=db,
+            )
+
+            # 2. Password reset tracked independently + 3 requests to trigger suspicious flag
+            for _ in range(3):
+                vi_comms.record_otp_event(
+                    "password_reset_requested", identifier="amina@example.com", purpose="password_reset",
+                    channel="email", provider="resend", user_id=101, platform="web", country="Kenya", city="Nairobi", db=db,
+                )
+            vi_comms.record_otp_event(
+                "password_reset_failed", identifier="amina@example.com", purpose="password_reset",
+                channel="email", provider="resend", delivery_status="failed", failure_category="invalid_code",
+                user_id=101, platform="web", country="Kenya", city="Nairobi", db=db,
+            )
+            vi_comms.record_otp_event(
+                "password_reset_completed", identifier="amina@example.com", purpose="password_reset",
+                channel="email", provider="resend", delivery_status="verified",
+                user_id=101, platform="web", country="Kenya", city="Nairobi", db=db,
+            )
+
+            # 3. Marketing campaign outbound record
+            vi_comms.record_email_event(
+                "accepted", email_scope="marketing", email_category="marketing_campaign",
+                provider="resend", user_id=101, recipient_email="amina@example.com",
+                provider_message_id="re_msg_camp_001", campaign_id="camp_eid_2026",
+                campaign_name="Eid Marketplace Sale", email_subject="Save 20% on Suqafuran",
+                country="Kenya", city="Nairobi", db=db,
+            )
+
+        admin_app = _build_test_app(self.test_engine, current_user_override=lambda: admin)
+        client = TestClient(admin_app)
+
+        # Test Svix HMAC webhook verification
+        raw_secret = base64.b64encode(b"super-secret-resend-webhook-key!").decode()
+        wh_secret = f"whsec_{raw_secret}"
+
+        def _sign_webhook(svix_id: str, body_dict: Dict[str, Any]):
+            ts = str(int(time.time()))
+            raw = json.dumps(body_dict).encode("utf-8")
+            sig_bytes = hmac.new(
+                base64.b64decode(raw_secret),
+                f"{svix_id}.{ts}.".encode("utf-8") + raw,
+                hashlib.sha256,
+            ).digest()
+            sig = "v1," + base64.b64encode(sig_bytes).decode("utf-8")
+            return raw, {"svix-id": svix_id, "svix-timestamp": ts, "svix-signature": sig, "Content-Type": "application/json"}
+
+        with patch.dict("os.environ", {"RESEND_WEBHOOK_SECRET": wh_secret}):
+            # Forged signature rejected with 401
+            bad_r = client.post(
+                "/api/v1/analytics/webhooks/resend",
+                content=b'{"type":"email.delivered","data":{}}',
+                headers={"svix-id": "msg_bad", "svix-timestamp": str(int(time.time())), "svix-signature": "v1,invalid"},
+            )
+            self.assertEqual(bad_r.status_code, 401)
+
+            # Valid delivery webhook for OTP email confirms OTP delivery
+            raw_otp, hdr_otp = _sign_webhook(
+                "msg_wh_otp_1",
+                {"type": "email.delivered", "data": {"email_id": "re_msg_otp_001", "to": ["amina@example.com"]}},
+            )
+            ok_otp = client.post("/api/v1/analytics/webhooks/resend", content=raw_otp, headers=hdr_otp)
+            self.assertEqual(ok_otp.status_code, 200)
+            self.assertEqual(ok_otp.json()["status"], "recorded")
+
+            # Duplicate replay is cleanly deduplicated
+            dup_otp = client.post("/api/v1/analytics/webhooks/resend", content=raw_otp, headers=hdr_otp)
+            self.assertEqual(dup_otp.status_code, 200)
+            self.assertEqual(dup_otp.json()["status"], "deduplicated")
+
+            # Valid campaign delivery + human click + Apple MPP scanner open
+            for sid, ev_payload in (
+                ("msg_wh_c1", {"type": "email.delivered", "data": {"email_id": "re_msg_camp_001", "to": ["amina@example.com"]}}),
+                ("msg_wh_c2", {"type": "email.opened", "data": {"email_id": "re_msg_camp_001", "to": ["amina@example.com"], "userAgent": "Mozilla/5.0 Chrome/126"}}),
+                ("msg_wh_c3", {"type": "email.opened", "data": {"email_id": "re_msg_camp_001", "to": ["amina@example.com"], "userAgent": "AppleImageProxy/1.0"}}),
+                ("msg_wh_c4", {"type": "email.clicked", "data": {"email_id": "re_msg_camp_001", "to": ["amina@example.com"], "click": {"link": "https://suqafuran.com/deals", "userAgent": "Mozilla/5.0 Chrome/126"}}}),
+            ):
+                raw_b, hdr_b = _sign_webhook(sid, ev_payload)
+                res_b = client.post("/api/v1/analytics/webhooks/resend", content=raw_b, headers=hdr_b)
+                self.assertEqual(res_b.status_code, 200)
+
+        # Verify OTP intelligence endpoint
+        otp_rep = client.get("/api/v1/analytics/otp").json()
+        self.assertEqual(otp_rep["summary"]["codes_requested"], 1)
+        self.assertEqual(otp_rep["summary"]["codes_dispatched"], 1)
+        self.assertEqual(otp_rep["summary"]["codes_delivered_confirmed"], 1)
+        self.assertEqual(otp_rep["summary"]["verification_succeeded"], 1)
+
+        # Verify Password Reset intelligence + suspicious flag
+        pr_rep = client.get("/api/v1/analytics/password-resets").json()
+        self.assertEqual(pr_rep["summary"]["reset_requests"], 3)
+        self.assertEqual(pr_rep["summary"]["successful_resets"], 1)
+        self.assertEqual(len(pr_rep["suspicious_activity_flags"]), 1)
+
+        # Verify Marketing Campaign intelligence & scanner filtering
+        camp_rep = client.get("/api/v1/analytics/emails/campaigns?campaign_id=camp_eid_2026").json()
+        self.assertEqual(len(camp_rep["campaigns"]), 1)
+        c0 = camp_rep["campaigns"][0]
+        self.assertEqual(c0["delivered"], 1)
+        self.assertEqual(c0["measured_opens_total"], 2)  # 1 direct + 1 AppleImageProxy
+        self.assertEqual(c0["unique_measured_opens"], 1)  # scanner excluded!
+        self.assertEqual(c0["unique_measured_clicks"], 1)
+        rec0 = camp_rep["recipient_engagement"][0]
+        self.assertEqual(rec0["registered_name"], "Amina Hassan")
+        self.assertEqual(rec0["email_address"], "amina@example.com")
+
+    def test_messaging_metadata_and_city_intelligence_and_rbac(self):
+        with Session(self.test_engine) as db:
+            buyer, seller, admin = self._seed_users(db)
+
+            # Buyer in Kisumu sends message to Seller in Mombasa; Seller replies; Buyer reads
+            vi_comms.record_message_event(
+                "conversation_started", sender_user_id=101, recipient_user_id=202,
+                message_id=501, conversation_id=900, sender_account_type="buyer",
+                recipient_account_type="seller", delivery_status="accepted",
+                platform="android", sender_country="Kenya", sender_city="Kisumu", db=db,
+            )
+            vi_comms.record_message_event(
+                "message_sent", sender_user_id=101, recipient_user_id=202,
+                message_id=501, conversation_id=900, sender_account_type="buyer",
+                recipient_account_type="seller", delivery_status="delivered", has_attachment=True,
+                platform="android", sender_country="Kenya", sender_city="Kisumu", db=db,
+            )
+            vi_comms.record_message_event(
+                "message_sent", sender_user_id=202, recipient_user_id=101,
+                message_id=502, conversation_id=900, sender_account_type="seller",
+                recipient_account_type="buyer", delivery_status="delivered",
+                platform="web", sender_country="Kenya", sender_city="Mombasa", db=db,
+            )
+            vi_comms.record_message_event(
+                "message_read", sender_user_id=202, recipient_user_id=101,
+                conversation_id=900, sender_account_type="seller",
+                recipient_account_type="buyer", delivery_status="read",
+                platform="android", recipient_country="Kenya", recipient_city="Kisumu",
+                read_at=datetime.now(timezone.utc), db=db,
+            )
+
+        # Multi-city visitor events (Nairobi, Eldoret, and Unknown City)
+        for idx, (city, lat, lon) in enumerate([("Nairobi", -1.29, 36.82), ("Eldoret", 0.51, 35.27), (None, None, None)]):
+            geo = GeoInfo(country="Kenya", country_code="KE", city=city, latitude=lat, longitude=lon, trusted_source="cloudflare")
+            event_processor.persist_events_batch(
+                [AnalyticsEventIn(
+                    event_id=str(uuid.uuid4()), event_name="view_item",
+                    session_id=f"sess_city_{idx}", anonymous_id=f"anon_city_{idx}",
+                    platform="web", event_properties={"listing_id": 700 + idx},
+                )],
+                authenticated_user_id=101 if idx == 0 else None,
+                geo=geo, device_type="mobile", os_name="Android", browser_name="Chrome",
+            )
+
+        # Non-admin buyer must get 403 on ALL restricted extended endpoints
+        buyer_app = _build_test_app(self.test_engine, current_user_override=lambda: buyer)
+        buyer_client = TestClient(buyer_app)
+        for path in (
+            "/api/v1/analytics/visitors/live",
+            "/api/v1/analytics/visitors/101/profile",
+            "/api/v1/analytics/otp",
+            "/api/v1/analytics/password-resets",
+            "/api/v1/analytics/emails/transactional",
+            "/api/v1/analytics/emails/campaigns",
+            "/api/v1/analytics/messaging",
+            "/api/v1/analytics/messaging/conversations/900",
+            "/api/v1/analytics/cities",
+        ):
+            self.assertEqual(buyer_client.get(path).status_code, 403, f"Expected 403 on {path}")
+
+        # Admin succeeds on messaging & city endpoints
+        admin_app = _build_test_app(self.test_engine, current_user_override=lambda: admin)
+        admin_client = TestClient(admin_app)
+
+        msg_rep = admin_client.get("/api/v1/analytics/messaging").json()
+        self.assertEqual(msg_rep["summary"]["total_messages_sent"], 2)
+        self.assertEqual(msg_rep["summary"]["new_conversations"], 1)
+        rel_names = {(r["sender_name"], r["recipient_name"]) for r in msg_rep["communication_relationships"]}
+        self.assertIn(("Amina Hassan", "Kamau Electronics"), rel_names)
+        self.assertIn(("Kamau Electronics", "Amina Hassan"), rel_names)
+
+        # Metadata-only conversation timeline contains ZERO message content field
+        conv_tl = admin_client.get("/api/v1/analytics/messaging/conversations/900").json()
+        self.assertEqual(len(conv_tl["events"]), 4)
+        for ev in conv_tl["events"]:
+            self.assertNotIn("content", ev)
+            self.assertNotIn("message_text", ev)
+
+        # City intelligence returns Nairobi, Eldoret, and explicit 'Unknown City'
+        city_rep = admin_client.get("/api/v1/analytics/cities").json()
+        cities_found = {c["city"] for c in city_rep["cities_overview"]}
+        self.assertIn("Nairobi", cities_found)
+        self.assertIn("Eldoret", cities_found)
+        self.assertIn("Unknown City", cities_found)
+        msg_cities = {c["city"] for c in city_rep["messaging_by_city"]}
+        self.assertIn("Kisumu", msg_cities)
+        self.assertIn("Mombasa", msg_cities)
 
 
 if __name__ == "__main__":

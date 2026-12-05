@@ -71,6 +71,13 @@ _SKIP_PREFIXES = (
     "/api/v1/analytics/retention",
     "/api/v1/analytics/privacy",
     "/api/v1/analytics/admin",
+    "/api/v1/analytics/visitors",
+    "/api/v1/analytics/otp",
+    "/api/v1/analytics/password-resets",
+    "/api/v1/analytics/emails",
+    "/api/v1/analytics/webhooks",
+    "/api/v1/analytics/messaging",
+    "/api/v1/analytics/cities",
 )
 
 
@@ -176,6 +183,7 @@ def _submit_events(
     device_type: str,
     os_name: str,
     browser_name: str,
+    client_ip: Optional[str] = None,
 ) -> None:
     if not events:
         return
@@ -188,6 +196,7 @@ def _submit_events(
             device_type=device_type,
             os_name=os_name,
             browser_name=browser_name,
+            client_ip=client_ip,
         )
     except Exception as e:
         logger.debug(f"[VisitorIntelligence] Telemetry submit skipped: {e}")
@@ -241,6 +250,7 @@ def record_server_search(
         device_type=device_type,
         os_name=os_name,
         browser_name=browser_name,
+        client_ip=get_real_client_ip(request),
     )
 
 
@@ -529,4 +539,5 @@ def capture_http_telemetry(
             device_type=device_type,
             os_name=os_name,
             browser_name=browser_name,
+            client_ip=get_real_client_ip(request),
         )

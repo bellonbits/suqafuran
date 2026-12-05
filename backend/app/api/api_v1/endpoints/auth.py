@@ -70,8 +70,26 @@ def request_otp(
     payload: RequestOtpIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+
     email = payload.email.strip().lower()
-    success = email_service.send_verification_code(email, is_resend=True)
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+    _, sess_id = _derive_pseudonymous_ids(request, None)
+    existing = crud_user.get_user_by_email(db, email=email)
+    success = email_service.send_verification_code(
+        email,
+        is_resend=True,
+        purpose="login" if existing else "registration",
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+        session_id=sess_id,
+        user_id=existing.id if existing else None,
+    )
     if not success:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -87,6 +105,9 @@ def signup(
     payload: SignupIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+
     email = payload.email.strip().lower()
     full_name = payload.full_name.strip()
     if not full_name:
@@ -108,7 +129,19 @@ def signup(
     if not stored:
         raise HTTPException(status_code=500, detail="Failed to store signup data. Please try again.")
 
-    success = email_service.send_verification_code(email)
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+    _, sess_id = _derive_pseudonymous_ids(request, None)
+    success = email_service.send_verification_code(
+        email,
+        purpose="registration",
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+        session_id=sess_id,
+    )
     if not success:
         email_service.delete_pending_signup(email)
         raise HTTPException(status_code=500, detail="Failed to send verification email. Please check your email address or try signing up with your phone number.")
@@ -124,10 +157,47 @@ async def verify_otp(
     background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db)
 ) -> Any:
+    from app.modules.analytics.communications import record_otp_event
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.identity import link_anonymous_session_to_user
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+
     email = payload.email.strip().lower()
     otp = payload.otp.strip()
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+    anon_id, sess_id = _derive_pseudonymous_ids(request, None)
+
+    record_otp_event(
+        "otp_verification_attempted",
+        identifier=email,
+        purpose="email_verification",
+        channel="email",
+        provider="resend" if settings.RESEND_API_KEY else "smtp",
+        delivery_status="attempted",
+        session_id=sess_id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
     is_valid = email_service.check_verification_code(email, otp)
     if not is_valid:
+        record_otp_event(
+            "otp_verification_failed",
+            identifier=email,
+            purpose="email_verification",
+            channel="email",
+            provider="resend" if settings.RESEND_API_KEY else "smtp",
+            delivery_status="failed",
+            failure_category="invalid_or_expired_code",
+            session_id=sess_id,
+            platform=plat,
+            country=geo.country,
+            region=geo.region,
+            city=geo.city,
+        )
         raise HTTPException(status_code=400, detail="Invalid or expired code")
 
     user = crud_user.get_user_by_email(db, email=email)
@@ -258,6 +328,25 @@ async def verify_otp(
         # Track business metric
         SUCCESSFUL_LOGINS_TOTAL.inc()
 
+    # Record verified OTP telemetry & link prior anonymous session to authenticated user
+    record_otp_event(
+        "otp_verification_succeeded",
+        identifier=email,
+        purpose="registration",
+        channel="email",
+        provider="resend" if settings.RESEND_API_KEY else "smtp",
+        delivery_status="verified",
+        user_id=user.id,
+        session_id=sess_id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
+    link_anonymous_session_to_user(
+        db, anonymous_id=anon_id, session_id=sess_id, user_id=user.id, reason="email_otp_verified"
+    )
+
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = security.create_access_token(user.id, expires_delta=access_token_expires)
 
@@ -309,7 +398,20 @@ def signup_phone(
     stored = africastalking_service.store_pending_signup(phone, signup_data)
     if not stored:
         raise HTTPException(status_code=500, detail="Failed to store signup session. Please try again.")
-    success = africastalking_service.send_verification_code(phone)
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    _, sess_id = _derive_pseudonymous_ids(request, None)
+    success = africastalking_service.send_verification_code(
+        phone,
+        purpose="registration",
+        platform=_detect_platform(request, os_name),
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+        session_id=sess_id,
+    )
     if not success:
         raise HTTPException(status_code=500, detail="Failed to send SMS verification code. Please check your phone number or sign up with email.")
     return {"success": True, "cooldown_seconds": 60}
@@ -327,7 +429,23 @@ def request_phone_otp(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
 
-    success = africastalking_service.send_verification_code(phone, is_resend=True)
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    _, sess_id = _derive_pseudonymous_ids(request, None)
+    existing = db.exec(select(User).where(User.phone == phone)).first()
+    success = africastalking_service.send_verification_code(
+        phone,
+        is_resend=True,
+        purpose="login" if existing else "phone_verification",
+        platform=_detect_platform(request, os_name),
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+        session_id=sess_id,
+        user_id=existing.id if existing else None,
+    )
     if not success:
         raise HTTPException(status_code=500, detail="Failed to send SMS. Please try again.")
     return {"success": True, "cooldown_seconds": 60}
@@ -341,13 +459,49 @@ async def verify_phone_otp(
     background_tasks: BackgroundTasks,
     db: Session = Depends(deps.get_db),
 ) -> Any:
+    from app.modules.analytics.communications import record_otp_event
+    from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
+    from app.modules.analytics.identity import link_anonymous_session_to_user
+    from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
+
     try:
         phone = africastalking_service.normalize_phone(payload.phone)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
 
+    geo = extract_geo_from_request(request)
+    _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+    plat = _detect_platform(request, os_name)
+    anon_id, sess_id = _derive_pseudonymous_ids(request, None)
+    record_otp_event(
+        "otp_verification_attempted",
+        identifier=phone,
+        purpose="phone_verification",
+        channel="sms",
+        provider="africastalking",
+        delivery_status="attempted",
+        session_id=sess_id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
     is_valid = africastalking_service.check_verification_code(phone, payload.otp.strip())
     if not is_valid:
+        record_otp_event(
+            "otp_verification_failed",
+            identifier=phone,
+            purpose="phone_verification",
+            channel="sms",
+            provider="africastalking",
+            delivery_status="failed",
+            failure_category="invalid_or_expired_code",
+            session_id=sess_id,
+            platform=plat,
+            country=geo.country,
+            region=geo.region,
+            city=geo.city,
+        )
         raise HTTPException(status_code=400, detail="Invalid or expired code.")
 
     user = db.exec(select(User).where(User.phone == phone)).first()
@@ -452,6 +606,24 @@ async def verify_phone_otp(
             logger.warning(f"Failed to publish signin event: {e}")
 
         SUCCESSFUL_LOGINS_TOTAL.inc()
+
+    record_otp_event(
+        "otp_verification_succeeded",
+        identifier=phone,
+        purpose="phone_verification",
+        channel="sms",
+        provider="africastalking",
+        delivery_status="verified",
+        user_id=user.id,
+        session_id=sess_id,
+        platform=plat,
+        country=geo.country,
+        region=geo.region,
+        city=geo.city,
+    )
+    link_anonymous_session_to_user(
+        db, anonymous_id=anon_id, session_id=sess_id, user_id=user.id, reason="phone_otp_verified"
+    )
 
     access_token = security.create_access_token(
         user.id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)

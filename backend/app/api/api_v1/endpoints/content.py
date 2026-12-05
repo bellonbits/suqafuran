@@ -153,6 +153,35 @@ def track_email_open(token: str, request: Request, db: Session = Depends(deps.ge
         db.add(log_entry)
         db.commit()
 
+        # Mirror into unified Email Communication Intelligence (marking automated scanners/Apple MPP)
+        try:
+            from app.modules.analytics.communications import (
+                classify_email_scope_and_category,
+                detect_email_scanner,
+                record_email_event,
+            )
+            from app.modules.analytics.geoip import extract_geo_from_request
+
+            geo = extract_geo_from_request(request)
+            scope, category = classify_email_scope_and_category(log_entry.email_type, log_entry.campaign_id)
+            record_email_event(
+                "opened",
+                email_scope=scope,
+                email_category=category,
+                provider=(log_entry.provider_used or "resend").lower(),
+                user_id=log_entry.user_id,
+                recipient_email=log_entry.email,
+                tracking_token=token,
+                campaign_id=log_entry.campaign_id,
+                email_subject=log_entry.subject,
+                is_automated_scanner=detect_email_scanner(user_agent),
+                country=geo.country,
+                city=geo.city,
+                db=db,
+            )
+        except Exception:
+            pass
+
     # Tiny 1x1 transparent GIF
     pixel_data = base64.b64decode(b"R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
     return Response(content=pixel_data, media_type="image/gif")
@@ -254,6 +283,36 @@ def track_email_click(
         db.add(log_entry)
         db.commit()
 
+        # Mirror into unified Email Communication Intelligence (with scanner filtering)
+        try:
+            from app.modules.analytics.communications import (
+                classify_email_scope_and_category,
+                detect_email_scanner,
+                record_email_event,
+            )
+            from app.modules.analytics.geoip import extract_geo_from_request
+
+            geo = extract_geo_from_request(request) if request else None
+            scope, category = classify_email_scope_and_category(log_entry.email_type, log_entry.campaign_id)
+            record_email_event(
+                "clicked",
+                email_scope=scope,
+                email_category=category,
+                provider=(log_entry.provider_used or "resend").lower(),
+                user_id=log_entry.user_id,
+                recipient_email=log_entry.email,
+                tracking_token=token,
+                campaign_id=log_entry.campaign_id,
+                email_subject=log_entry.subject,
+                is_automated_scanner=detect_email_scanner(user_agent),
+                link_url=target_url[:300] if target_url else None,
+                country=geo.country if geo else "Unknown",
+                city=geo.city if geo else "Unknown City",
+                db=db,
+            )
+        except Exception:
+            pass
+
     return RedirectResponse(url=target_url)
 
 
@@ -284,6 +343,32 @@ def unsubscribe_email(
         email_display = log_entry.email or email_display
         log_entry.status = "unsubscribed"
         db.add(log_entry)
+
+        try:
+            from app.modules.analytics.communications import (
+                classify_email_scope_and_category,
+                record_email_event,
+            )
+            from app.modules.analytics.geoip import extract_geo_from_request
+
+            geo = extract_geo_from_request(request)
+            scope, category = classify_email_scope_and_category(log_entry.email_type, log_entry.campaign_id)
+            record_email_event(
+                "unsubscribed",
+                email_scope=scope,
+                email_category=category,
+                provider=(log_entry.provider_used or "resend").lower(),
+                user_id=log_entry.user_id,
+                recipient_email=log_entry.email,
+                tracking_token=token,
+                campaign_id=log_entry.campaign_id,
+                email_subject=log_entry.subject,
+                country=geo.country,
+                city=geo.city,
+                db=db,
+            )
+        except Exception:
+            pass
 
         # Resolve user
         user = None

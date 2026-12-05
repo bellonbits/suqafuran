@@ -22,9 +22,11 @@ from app.db.session import Session as DbSession, engine
 from app.modules.analytics.geoip import (
     GeoInfo,
     classify_traffic_channel,
+    enrich_city_geolocation,
     extract_geo_from_request,
     parse_user_agent,
 )
+from app.modules.analytics.identity import human_activity_from_event, resolve_account_type
 from app.modules.analytics.models import (
     AnalyticsEvent,
     AnalyticsSearchLog,
@@ -136,6 +138,7 @@ def persist_events_batch(
     device_type: str,
     os_name: str,
     browser_name: str,
+    client_ip: Optional[str] = None,
 ) -> Tuple[int, int]:
     """
     Synchronously persist a validated batch of events using a fresh DB session
@@ -146,7 +149,12 @@ def persist_events_batch(
     deduplicated = 0
     now = datetime.now(timezone.utc)
 
+    # Background server-side city enrichment (non-blocking, cached 24h in Redis/memory)
+    if client_ip:
+        geo = enrich_city_geolocation(geo, client_ip)
+
     with DbSession(engine) as db:
+        resolved_account_type = resolve_account_type(db, authenticated_user_id) if authenticated_user_id else "anonymous"
         for ev in events:
             # Skip internal admin/agent dashboards from visitor metrics
             if ev.page_url and (ev.page_url.startswith("/admin") or ev.page_url.startswith("/agent")):
@@ -173,10 +181,14 @@ def persist_events_batch(
 
             # Effective geolocation: trusted server GeoIP always takes priority
             eff_country = geo.country
-            eff_city = geo.city
+            eff_city = geo.city or "Unknown City"
             if geo.trusted_source == "none" and ev.country:
                 eff_country = ev.country[:64]
-                eff_city = ev.city[:64] if ev.city else None
+                eff_city = (ev.city[:64] if ev.city else None) or "Unknown City"
+
+            is_search_ev = ev.event_name in ("search", "search_results", "search_no_results")
+            is_product_view_ev = ev.event_name in ("view_item", "listing_viewed")
+            activity_label = human_activity_from_event(ev.event_name)
 
             # 1. Upsert session row
             sess = db.get(AnalyticsSession, ev.session_id)
@@ -195,6 +207,8 @@ def persist_events_batch(
                     user_id=effective_user_id,
                     is_returning=is_returning,
                     is_registered=is_registered,
+                    account_type=resolved_account_type,
+                    current_activity=activity_label,
                     platform=ev.platform,
                     device_type=device_type,
                     os_name=os_name,
@@ -215,6 +229,8 @@ def persist_events_batch(
                     last_page=ev.page_url or ev.screen_name,
                     page_views=1 if ev.event_name == "page_view" else 0,
                     event_count=1,
+                    searches_count=1 if is_search_ev else 0,
+                    products_viewed_count=1 if is_product_view_ev else 0,
                     started_at=occurred_at,
                     last_seen_at=occurred_at,
                     duration_seconds=0,
@@ -225,10 +241,22 @@ def persist_events_batch(
                 if effective_user_id and not sess.user_id:
                     sess.user_id = effective_user_id
                     sess.is_registered = True
+                    sess.account_type = resolved_account_type
+                if ev.event_name != "heartbeat":
+                    sess.current_activity = activity_label
+                if (not sess.city or sess.city == "Unknown City") and eff_city != "Unknown City":
+                    sess.city = eff_city
+                    sess.region = geo.region or sess.region
+                    sess.latitude = geo.latitude if geo.latitude is not None else sess.latitude
+                    sess.longitude = geo.longitude if geo.longitude is not None else sess.longitude
                 if ev.page_url or ev.screen_name:
                     sess.last_page = ev.page_url or ev.screen_name
                 if ev.event_name == "page_view":
                     sess.page_views += 1
+                if is_search_ev:
+                    sess.searches_count = (sess.searches_count or 0) + 1
+                if is_product_view_ev:
+                    sess.products_viewed_count = (sess.products_viewed_count or 0) + 1
                 sess.event_count += 1
                 sess_last = sess.last_seen_at.replace(tzinfo=timezone.utc) if sess.last_seen_at.tzinfo is None else sess.last_seen_at
                 sess_start = sess.started_at.replace(tzinfo=timezone.utc) if sess.started_at.tzinfo is None else sess.started_at
@@ -269,6 +297,15 @@ def persist_events_batch(
                 listing_id=listing_id,
                 category_name=category_name,
                 shop_id=shop_id,
+                account_type=sess.account_type,
+                source=(ev.source or props.get("source") or "web_sdk")[:32],
+                campaign_id=ev.campaign_id or (str(props.get("campaign_id"))[:120] if props.get("campaign_id") else None),
+                email_event_id=ev.email_event_id,
+                message_id=ev.message_id or _safe_int(props.get("message_id")),
+                conversation_id=ev.conversation_id or _safe_int(props.get("conversation_id")),
+                sender_user_id=ev.sender_user_id or _safe_int(props.get("sender_user_id")),
+                recipient_user_id=ev.recipient_user_id or _safe_int(props.get("recipient_user_id")),
+                delivery_status=ev.delivery_status or (str(props.get("delivery_status"))[:32] if props.get("delivery_status") else None),
                 event_properties=props,
                 occurred_at=occurred_at,
                 received_at=now,

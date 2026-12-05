@@ -11,6 +11,7 @@ from app.modules.analytics.event_processor import (
 from app.modules.analytics.repository import analytics_repository
 from app.modules.analytics.schemas import AnalyticsEventIn, IngestResponse
 from app.modules.analytics.session_manager import session_manager
+from app.utils.security_alerts import get_real_client_ip
 
 
 class VisitorAnalyticsService:
@@ -35,6 +36,7 @@ class VisitorAnalyticsService:
             device_type=device_type,
             os_name=os_name,
             browser_name=browser_name,
+            client_ip=get_real_client_ip(request),
         )
         return IngestResponse(accepted=len(events), deduplicated=0, ignored_bots=0)
 

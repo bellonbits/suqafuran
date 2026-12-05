@@ -29,6 +29,8 @@ class AnalyticsSession(SQLModel, table=True):
 
     is_returning: bool = Field(default=False, index=True)
     is_registered: bool = Field(default=False, index=True)
+    account_type: str = Field(default="anonymous", index=True, max_length=32)  # buyer | seller | agent | admin | anonymous
+    current_activity: Optional[str] = Field(default=None, max_length=64)
 
     platform: str = Field(default="web", index=True, max_length=16)  # web | android | ios
     device_type: str = Field(default="desktop", max_length=16)  # mobile | tablet | desktop
@@ -55,6 +57,8 @@ class AnalyticsSession(SQLModel, table=True):
     last_page: Optional[str] = Field(default=None, max_length=500)
     page_views: int = Field(default=0)
     event_count: int = Field(default=0)
+    searches_count: int = Field(default=0)
+    products_viewed_count: int = Field(default=0)
 
     started_at: datetime = Field(
         default_factory=utc_now,
@@ -111,10 +115,19 @@ class AnalyticsEvent(SQLModel, table=True):
     utm_medium: Optional[str] = Field(default=None, max_length=100)
     utm_campaign: Optional[str] = Field(default=None, max_length=120)
 
-    # Denormalized marketplace entity IDs for fast Grafana SQL & API queries
+    # Denormalized marketplace entity IDs & extended communication/campaign references (zero duplicated PII)
     listing_id: Optional[int] = Field(default=None, index=True)
     category_name: Optional[str] = Field(default=None, index=True, max_length=100)
     shop_id: Optional[int] = Field(default=None, index=True)
+    account_type: Optional[str] = Field(default=None, max_length=32)
+    source: str = Field(default="web_sdk", max_length=32)
+    campaign_id: Optional[str] = Field(default=None, index=True, max_length=120)
+    email_event_id: Optional[str] = Field(default=None, max_length=120)
+    message_id: Optional[int] = Field(default=None)
+    conversation_id: Optional[int] = Field(default=None, index=True)
+    sender_user_id: Optional[int] = Field(default=None)
+    recipient_user_id: Optional[int] = Field(default=None)
+    delivery_status: Optional[str] = Field(default=None, max_length=32)
 
     event_properties: Dict[str, Any] = Field(
         default_factory=dict,
@@ -206,3 +219,144 @@ class AnalyticsDailySummary(SQLModel, table=True):
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
+
+
+class AnalyticsIdentityLink(SQLModel, table=True):
+    """Consented anonymous-to-authenticated visitor identity link ledger."""
+
+    __tablename__ = "analytics_identity_link"
+    __table_args__ = (
+        Index("ix_vi_identity_link_user", "user_id", "linked_at"),
+        Index("ix_vi_identity_link_anon", "anonymous_id", "session_id"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    anonymous_id: str = Field(index=True, max_length=64)
+    session_id: str = Field(index=True, max_length=64)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    link_reason: str = Field(default="login", max_length=32)
+    linked_events_count: int = Field(default=0)
+    linked_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+class AnalyticsOtpEvent(SQLModel, table=True):
+    """Dedicated OTP and password reset monitoring table (ZERO OTP values or reset tokens)."""
+
+    __tablename__ = "analytics_otp_event"
+    __table_args__ = (
+        Index("ix_otp_event_name_time", "event_name", "occurred_at"),
+        Index("ix_otp_event_purpose_time", "purpose", "occurred_at"),
+        Index("ix_otp_event_provider_time", "provider", "occurred_at"),
+        Index("ix_otp_event_geo_time", "country", "city", "occurred_at"),
+        Index("ix_otp_event_ident_time", "identifier_hash", "occurred_at"),
+        Index("ix_otp_event_provider_msg", "provider_message_id"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    event_id: str = Field(unique=True, index=True, max_length=64)
+    event_name: str = Field(index=True, max_length=64)
+    purpose: str = Field(default="registration", index=True, max_length=32)
+    channel: str = Field(default="email", max_length=16)
+    provider: str = Field(default="unknown", max_length=32)
+    identifier_hash: str = Field(index=True, max_length=64)
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    session_id: Optional[str] = Field(default=None, max_length=64)
+    platform: str = Field(default="web", max_length=16)
+    country: str = Field(default="Unknown", max_length=64)
+    region: Optional[str] = Field(default=None, max_length=64)
+    city: str = Field(default="Unknown City", max_length=64)
+    delivery_status: str = Field(default="requested", max_length=32)
+    provider_message_id: Optional[str] = Field(default=None, max_length=128)
+    failure_category: Optional[str] = Field(default=None, max_length=64)
+    latency_seconds: Optional[float] = Field(default=None)
+    occurred_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+    is_test: bool = Field(default=False, index=True)
+
+
+class AnalyticsEmailEvent(SQLModel, table=True):
+    """Dedicated transactional & marketing email communication intelligence table."""
+
+    __tablename__ = "analytics_email_event"
+    __table_args__ = (
+        Index("ix_email_event_type_time", "event_type", "occurred_at"),
+        Index("ix_email_event_scope_cat", "email_scope", "email_category", "occurred_at"),
+        Index("ix_email_event_campaign_time", "campaign_id", "occurred_at"),
+        Index("ix_email_event_user_time", "user_id", "occurred_at"),
+        Index("ix_email_event_provider_msg", "provider_message_id"),
+        Index("ix_email_event_token", "tracking_token"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    event_id: str = Field(unique=True, index=True, max_length=128)
+    provider_message_id: Optional[str] = Field(default=None, max_length=128)
+    tracking_token: Optional[str] = Field(default=None, max_length=128)
+    email_scope: str = Field(default="transactional", max_length=24)  # transactional | marketing
+    email_category: str = Field(default="system_notification", max_length=48)
+    campaign_id: Optional[str] = Field(default=None, max_length=120)
+    campaign_name: Optional[str] = Field(default=None, max_length=160)
+    email_subject: Optional[str] = Field(default=None, max_length=240)
+    provider: str = Field(default="resend", max_length=32)
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    recipient_hash: Optional[str] = Field(default=None, max_length=64)
+    event_type: str = Field(index=True, max_length=32)
+    is_automated_scanner: bool = Field(default=False)
+    link_url: Optional[str] = Field(default=None, max_length=300)
+    country: str = Field(default="Unknown", max_length=64)
+    city: str = Field(default="Unknown City", max_length=64)
+    failure_reason: Optional[str] = Field(default=None, max_length=200)
+    occurred_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+    is_test: bool = Field(default=False, index=True)
+
+
+class AnalyticsMessageEvent(SQLModel, table=True):
+    """Dedicated messaging metadata analytics table (STRICTLY ZERO PRIVATE MESSAGE CONTENT)."""
+
+    __tablename__ = "analytics_message_event"
+    __table_args__ = (
+        Index("ix_msg_event_name_time", "event_name", "occurred_at"),
+        Index("ix_msg_event_conv_time", "conversation_id", "occurred_at"),
+        Index("ix_msg_event_sender_time", "sender_user_id", "occurred_at"),
+        Index("ix_msg_event_recipient_time", "recipient_user_id", "occurred_at"),
+        Index("ix_msg_event_geo_time", "sender_country", "sender_city", "occurred_at"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    event_id: str = Field(unique=True, index=True, max_length=64)
+    event_name: str = Field(index=True, max_length=32)
+    message_id: Optional[int] = Field(default=None, index=True)
+    conversation_id: Optional[int] = Field(default=None, index=True)
+    listing_id: Optional[int] = Field(default=None)
+    sender_user_id: int = Field(foreign_key="user.id", index=True)
+    recipient_user_id: int = Field(foreign_key="user.id", index=True)
+    sender_account_type: str = Field(default="buyer", max_length=24)
+    recipient_account_type: str = Field(default="seller", max_length=24)
+    delivery_status: str = Field(default="sent", max_length=24)
+    has_attachment: bool = Field(default=False)
+    platform: str = Field(default="web", max_length=16)
+    sender_country: str = Field(default="Unknown", max_length=64)
+    sender_city: str = Field(default="Unknown City", max_length=64)
+    recipient_country: Optional[str] = Field(default=None, max_length=64)
+    recipient_city: Optional[str] = Field(default=None, max_length=64)
+    conversation_created_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+    read_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+    response_time_seconds: Optional[float] = Field(default=None)
+    occurred_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+    is_test: bool = Field(default=False, index=True)

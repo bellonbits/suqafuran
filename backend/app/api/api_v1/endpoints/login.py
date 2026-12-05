@@ -86,6 +86,17 @@ async def login_access_token(
     except Exception as e:
         logger.error(f"Failed to publish signin event: {e}", exc_info=True)
 
+    # Link eligible prior anonymous session activity to this authenticated account
+    try:
+        from app.modules.analytics.identity import link_anonymous_session_to_user
+        from app.modules.analytics.middleware import _derive_pseudonymous_ids
+        _anon_id, _sess_id = _derive_pseudonymous_ids(request, None)
+        link_anonymous_session_to_user(
+            db, anonymous_id=_anon_id, session_id=_sess_id, user_id=user.id, reason="password_login"
+        )
+    except Exception:
+        pass
+
     return {
         "access_token": access_token,
         "token_type": "bearer",

@@ -95,6 +95,11 @@ class BrevoEmailStrategy:
                 timeout=15,
             )
             resp.raise_for_status()
+            try:
+                body = resp.json()
+                self.last_message_id = str(body.get("messageId") or "") or None
+            except Exception:
+                self.last_message_id = None
             return True
 
         try:
@@ -149,7 +154,11 @@ class ResendEmailStrategy:
                     "List-Unsubscribe": f"<{unsub_url}>, <mailto:support@suqafuran.com?subject=unsubscribe>",
                     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
                 }
-            resend.Emails.send(resend_payload)
+            resp = resend.Emails.send(resend_payload)
+            if isinstance(resp, dict) and resp.get("id"):
+                self.last_message_id = str(resp["id"])
+            else:
+                self.last_message_id = getattr(resp, "id", None)
             return True
 
         try:
@@ -237,11 +246,14 @@ class EmailStrategyDispatcher:
             if not strategy.is_configured():
                 continue
 
+            setattr(strategy, "last_message_id", None)
             success, provider, reason = strategy.send(to_email, subject, html_content, unsub_url)
             if success:
+                self.last_message_id = getattr(strategy, "last_message_id", None)
                 return True, provider, None
             errors.append(f"{provider}: {reason}")
 
+        self.last_message_id = None
         all_errors = " | ".join(errors) if errors else "No email providers configured"
         return False, "None", all_errors
 
