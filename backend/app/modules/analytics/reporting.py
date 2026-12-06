@@ -422,21 +422,30 @@ def _query_funnel_and_registrations(
     # Authoritative user registration counts from the "user" table
     user_row = None
     try:
+        # User.created_at is stored as naive UTC timestamp in PostgreSQL
+        s_naive = start_utc.replace(tzinfo=None)
+        e_naive = end_utc.replace(tzinfo=None)
         user_row = db.execute(
             text(
                 """
                 SELECT
                     COUNT(*) AS new_users,
-                    SUM(CASE WHEN is_verified = TRUE THEN 1 ELSE 0 END) AS verified_users,
-                    SUM(CASE WHEN LOWER(COALESCE(role, 'user')) IN ('seller', 'agent', 'merchant', 'vendor')
-                                  OR is_verified_seller = TRUE THEN 1 ELSE 0 END) AS seller_signups
-                FROM "user"
-                WHERE created_at >= :s AND created_at < :e
+                    SUM(CASE WHEN u.is_verified = TRUE OR u.email_verified = TRUE THEN 1 ELSE 0 END) AS verified_users,
+                    SUM(
+                        CASE WHEN u.is_agent = TRUE
+                                  OR (u.business_name IS NOT NULL AND TRIM(u.business_name) <> '')
+                                  OR EXISTS (SELECT 1 FROM listing l WHERE l.owner_id = u.id)
+                             THEN 1 ELSE 0 END
+                    ) AS seller_signups
+                FROM "user" u
+                WHERE u.created_at >= :s AND u.created_at < :e
                 """
             ),
-            {"s": start_utc, "e": end_utc},
+            {"s": s_naive, "e": e_naive},
         ).mappings().first()
-    except Exception:
+    except Exception as e:
+        logger.warning(f"[IntelligenceReport] User registration query fallback: {e}")
+        db.rollback()
         user_row = None
 
     new_users = int(user_row["new_users"] or 0) if user_row else event_counts.get("signup_completed", 0)
@@ -562,7 +571,9 @@ def _query_products_categories_sellers(db: Session, start_utc: datetime, end_utc
             ),
             {"s": start_utc, "e": end_utc},
         ).mappings().all()
-    except Exception:
+    except Exception as e:
+        logger.warning(f"[IntelligenceReport] Top sellers query fallback: {e}")
+        db.rollback()
         top_sellers_rows = []
 
     return {
@@ -883,6 +894,7 @@ def _collect_infrastructure_health(db: Session, frontend_errors: int, now_utc: d
             if conn_row:
                 db_active_connections = int(conn_row["active_conns"] or 0)
     except Exception:
+        db.rollback()
         db_ok = False
 
     redis_ok = False

@@ -1289,30 +1289,29 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
             email="fatuma@example.com",
             full_name="Fatuma Mohamed",
             hashed_password="x",
-            role="user",
             is_active=True,
             is_verified=True,
-            created_at=base_utc - timedelta(hours=1),
+            created_at=(base_utc - timedelta(hours=1)).replace(tzinfo=None),
         )
         user_seller = User(
             id=502,
             email="hassan.shop@example.com",
             full_name="Hassan Solar Hub",
+            business_name="Hassan Solar Hub",
             hashed_password="x",
-            role="seller",
             is_active=True,
             is_verified=True,
-            is_verified_seller=True,
-            created_at=base_utc - timedelta(hours=1),
+            is_agent=True,
+            created_at=(base_utc - timedelta(hours=1)).replace(tzinfo=None),
         )
         admin_user = User(
             id=500,
             email="admin@suqafuran.com",
             full_name="Suqafuran Admin",
             hashed_password="x",
-            role="admin",
             is_active=True,
             is_admin=True,
+            created_at=(base_utc - timedelta(days=5)).replace(tzinfo=None),
         )
         db.add_all([user_buyer, user_seller, admin_user])
         db.commit()
@@ -1489,6 +1488,9 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
             # Render midday report HTML and verify real data + zero secrets + Grafana CTA
             mid_data = vi_rep.collect_report_data(db, "midday", now_utc=midday_utc)
             self.assertEqual(mid_data["visitors"]["unique_visitors"], 2)
+            self.assertEqual(mid_data["funnel"]["new_registrations"], 2)
+            self.assertEqual(mid_data["funnel"]["seller_signups"], 1)
+            self.assertEqual(mid_data["funnel"]["buyer_signups"], 1)
             self.assertEqual(mid_data["search"]["zero_result_searches"], 1)
             self.assertEqual(mid_data["messaging"]["messages_sent"], 1)
             self.assertEqual(mid_data["registered_visitors"][0]["full_name"], "Fatuma Mohamed")

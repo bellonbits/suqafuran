@@ -477,6 +477,7 @@ def evaluate_and_dispatch_critical_alerts(
                     {"active_connections": active_conns, "max_connections": 25},
                 )
         except Exception as e:
+            db.rollback()
             _fire(
                 "database_failure",
                 "critical",
