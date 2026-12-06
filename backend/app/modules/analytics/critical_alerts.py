@@ -70,23 +70,26 @@ def render_critical_alert_html(
     triggered_at_utc: datetime,
     grafana_url: Optional[str] = None,
 ) -> Tuple[str, str]:
-    """Render an urgent, readable Suqafuran critical alert HTML email."""
+    """Render an accessible, high-contrast Suqafuran critical alert HTML email."""
     g_url = (grafana_url or settings.GRAFANA_PUBLIC_URL or "https://monitor.suqafuran.com").rstrip("/")
     dt_aware = triggered_at_utc if triggered_at_utc.tzinfo else triggered_at_utc.replace(tzinfo=timezone.utc)
     ts_eat = dt_aware.astimezone(EAT_TZ).strftime("%a, %d %b %Y %H:%M:%S EAT")
 
     is_crit = severity.lower() == "critical"
-    banner_bg = "#991b1b" if is_crit else "#b45309"
-    pill_bg = "#dc2626" if is_crit else "#d97706"
-    sev_label = "CRITICAL ALERT" if is_crit else "WARNING ALERT"
+    accent_bar = "#b91c1c" if is_crit else "#b45309"
+    pill_bg = "#fee2e2" if is_crit else "#fef3c7"
+    pill_fg = "#7f1d1d" if is_crit else "#78350f"
+    pill_border = "#fca5a5" if is_crit else "#fcd34d"
+    sev_icon = "&#9888;" if is_crit else "&#9889;"
+    sev_label = "Critical Alert" if is_crit else "Warning Alert"
 
-    subject = f"[SUQAFURAN {sev_label}] {title}"
+    subject = f"[Suqafuran {sev_label}] {title}"
 
     rows_html = "".join(
         f"""
         <tr>
-          <td style="padding:8px 12px;font-size:12px;font-weight:700;color:#475569;border-bottom:1px solid #e2e8f0;background:#f8fafc;width:45%;">{escape(str(k).replace('_', ' ').title())}</td>
-          <td style="padding:8px 12px;font-size:12px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(str(v))}</td>
+          <th scope="row" align="left" style="padding:10px 14px;font-size:13px;font-weight:600;color:#334155;border-bottom:1px solid #e2e8f0;background:#f8fafc;width:48%;">{escape(str(k).replace('_', ' ').title())}</th>
+          <td style="padding:10px 14px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums;overflow-wrap:break-word;">{escape(str(v))}</td>
         </tr>
         """
         for k, v in (metric_snapshot or {}).items()
@@ -97,40 +100,53 @@ def render_critical_alert_html(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>{escape(subject)}</title>
+  <style>
+    :root {{ color-scheme: light dark; }}
+    body {{ margin: 0; padding: 0; line-height: 1.5; text-align: start; }}
+    h1 {{ text-wrap: balance; }}
+    @media (forced-colors: active) {{
+      .alert-shell, .alert-table {{ border: 1px solid CanvasText !important; }}
+      .alert-cta {{ border: 2px solid ButtonText !important; }}
+    }}
+  </style>
 </head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.5;">
   <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;padding:24px 12px;">
     <tr>
       <td align="center">
-        <table width="620" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #fca5a5;box-shadow:0 8px 24px rgba(153,27,27,0.12);">
+        <table width="620" cellpadding="0" cellspacing="0" border="0" class="alert-shell" style="max-width:620px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #cbd5e1;box-shadow:0 4px 20px rgba(15,23,42,0.08);">
           <tr>
-            <td style="background:{banner_bg};padding:22px 26px;color:#ffffff;">
-              <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:{pill_bg};color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.6px;">{escape(sev_label)}</span>
-              <span style="font-size:12px;color:#fecaca;margin-left:10px;">{escape(alert_type)}</span>
-              <div style="font-size:21px;font-weight:800;margin-top:10px;line-height:27px;">{escape(title)}</div>
-              <div style="font-size:12px;color:#fee2e2;margin-top:6px;">Detected at {escape(ts_eat)}</div>
+            <td style="height:4px;background:{accent_bar};font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px 18px 28px;border-bottom:1px solid #e2e8f0;">
+              <span style="display:inline-block;padding:4px 11px;border-radius:999px;background:{pill_bg};color:{pill_fg};border:1px solid {pill_border};font-size:12px;font-weight:700;line-height:1.2;">{sev_icon} {escape(sev_label)}</span>
+              <span style="font-size:13px;color:#475569;margin-left:10px;font-weight:600;">{escape(alert_type.replace('_', ' ').title())}</span>
+              <h1 style="margin:14px 0 6px 0;font-size:22px;font-weight:800;line-height:1.3;color:#0f172a;letter-spacing:-0.02em;">{escape(title)}</h1>
+              <div style="font-size:13px;color:#475569;">Detected at <strong style="color:#0f172a;">{escape(ts_eat)}</strong></div>
             </td>
           </tr>
           <tr>
-            <td style="padding:22px 26px;">
-              <div style="background:#fef2f2;border-left:4px solid {pill_bg};padding:12px 14px;border-radius:6px;font-size:14px;color:#7f1d1d;line-height:21px;">
+            <td style="padding:22px 28px;">
+              <div style="background:#fef2f2;border:1px solid #fca5a5;border-left:4px solid {accent_bar};padding:14px 16px;border-radius:10px;font-size:14px;color:#7f1d1d;line-height:1.55;">
                 {escape(summary)}
               </div>
-              <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;margin:18px 0 8px 0;">Observed Telemetry</div>
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                {rows_html}
+              <div style="font-size:14px;font-weight:700;color:#0f172a;margin:20px 0 10px 0;">Observed Telemetry</div>
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="alert-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;">
+                <tbody>{rows_html}</tbody>
               </table>
-              <div style="text-align:center;margin-top:22px;">
-                <a href="{escape(g_url)}" style="display:inline-block;background:#ea580c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;padding:12px 24px;border-radius:10px;">
+              <div style="text-align:center;margin-top:24px;">
+                <a href="{escape(g_url)}" class="alert-cta" style="display:inline-block;background:#c2410c;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 28px;border-radius:10px;line-height:1.2;">
                   Investigate on Grafana &rarr;
                 </a>
               </div>
             </td>
           </tr>
           <tr>
-            <td style="background:#0f172a;padding:14px 26px;text-align:center;font-size:11px;color:#94a3b8;">
-              Suqafuran Immediate Critical Alerting &bull; Contains operational telemetry only (zero OTPs, passwords, reset tokens, or private message content).
+            <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;text-align:center;font-size:12px;color:#475569;line-height:1.55;">
+              <strong style="color:#0f172a;">Suqafuran Immediate Critical Alerting</strong> &bull; Contains operational telemetry only (zero OTPs, passwords, reset tokens, or private message content).
             </td>
           </tr>
         </table>

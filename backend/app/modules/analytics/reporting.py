@@ -1176,25 +1176,65 @@ def collect_report_data(
     return report
 
 
+def _plural(count: int, singular: str, plural: Optional[str] = None) -> str:
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count:,} {word}"
+
+
+def _format_location(city: str, country: str) -> str:
+    c = (city or "").strip()
+    co = (country or "").strip()
+    c_unknown = not c or c.lower() in ("unknown", "unknown city")
+    co_unknown = not co or co.lower() == "unknown"
+    if c_unknown and co_unknown:
+        return "Unresolved Location"
+    if c_unknown:
+        return f"Unresolved City ({co})"
+    if co_unknown:
+        return c
+    return f"{c}, {co}"
+
+
 def _delta_badge(delta: Optional[float]) -> str:
     if delta is None:
         return ""
     if delta > 0:
-        return f'<span style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;">&#9650; +{delta}%</span>'
+        return (
+            '<span class="badge-pos" style="display:inline-block;padding:3px 9px;border-radius:999px;'
+            'background:#dcfce7;color:#14532d;border:1px solid #86efac;font-size:12px;font-weight:700;'
+            'font-variant-numeric:tabular-nums;line-height:1.2;">&#9650; +'
+            f'{delta}%</span>'
+        )
     if delta < 0:
-        return f'<span style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;">&#9660; {delta}%</span>'
-    return '<span style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:700;">0%</span>'
+        return (
+            '<span class="badge-neg" style="display:inline-block;padding:3px 9px;border-radius:999px;'
+            'background:#fee2e2;color:#7f1d1d;border:1px solid #fca5a5;font-size:12px;font-weight:700;'
+            'font-variant-numeric:tabular-nums;line-height:1.2;">&#9660; '
+            f'{delta}%</span>'
+        )
+    return (
+        '<span class="badge-flat" style="display:inline-block;padding:3px 9px;border-radius:999px;'
+        'background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:12px;font-weight:700;'
+        'font-variant-numeric:tabular-nums;line-height:1.2;">&#8212; 0%</span>'
+    )
 
 
-def _kpi_card(label: str, value: str, subtext: str, accent: str = "#ea580c", delta: Optional[float] = None) -> str:
+def _kpi_card(label: str, value: str, subtext: str, accent: str = "#c2410c", delta: Optional[float] = None) -> str:
     return f"""
-    <td width="25%" valign="top" style="padding:6px;">
-      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border:1px solid #e2e8f0;border-top:3px solid {accent};border-radius:10px;">
+    <td width="50%" valign="top" class="stack-col" style="padding:6px;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;">
         <tr>
-          <td style="padding:14px 12px;">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#64748b;font-weight:700;">{escape(label)}</div>
-            <div style="font-size:24px;line-height:30px;font-weight:800;color:#0f172a;margin-top:6px;">{escape(value)}{_delta_badge(delta)}</div>
-            <div style="font-size:11px;color:#64748b;margin-top:4px;line-height:15px;">{escape(subtext)}</div>
+          <td style="padding:16px 18px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="font-size:13px;font-weight:600;color:#475569;line-height:1.4;">
+                  <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:{accent};margin-right:7px;vertical-align:middle;" aria-hidden="true"></span>{escape(label)}
+                </td>
+                <td align="right" valign="middle">{_delta_badge(delta)}</td>
+              </tr>
+            </table>
+            <div class="kpi-val" style="font-size:30px;line-height:1.2;font-weight:800;color:#0f172a;margin-top:10px;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;">{escape(value)}</div>
+            <div class="muted-text" style="font-size:13px;color:#334155;margin-top:6px;line-height:1.45;">{escape(subtext)}</div>
           </td>
         </tr>
       </table>
@@ -1204,33 +1244,33 @@ def _kpi_card(label: str, value: str, subtext: str, accent: str = "#ea580c", del
 
 def _section_header(title: str, subtitle: str = "") -> str:
     sub_html = (
-        f'<div style="font-size:12px;color:#64748b;margin-top:2px;">{escape(subtitle)}</div>'
+        f'<div class="muted-text" style="font-size:13px;color:#475569;margin-top:4px;line-height:1.45;">{escape(subtitle)}</div>'
         if subtitle
         else ""
     )
     return f"""
     <tr>
-      <td style="padding:22px 28px 10px 28px;">
-        <div style="font-size:15px;font-weight:800;color:#0f172a;border-left:4px solid #ea580c;padding-left:10px;letter-spacing:-0.2px;">{escape(title)}</div>
+      <td style="padding:26px 28px 10px 28px;">
+        <h2 class="section-title" style="margin:0;font-size:17px;line-height:1.3;font-weight:800;color:#0f172a;letter-spacing:-0.015em;text-wrap:balance;">{escape(title)}</h2>
         {sub_html}
       </td>
     </tr>
     """
 
 
-def _bar_row(label: str, right_label: str, pct: float, bar_color: str = "#ea580c") -> str:
-    width = max(min(int(round(pct)), 100), 2 if pct > 0 else 0)
+def _bar_row(label: str, right_label: str, pct: float, bar_color: str = "#c2410c") -> str:
+    width = max(min(int(round(pct)), 100), 3 if pct > 0 else 0)
     return f"""
     <tr>
-      <td style="padding:6px 0;">
+      <td style="padding:8px 0;">
         <table width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td style="font-size:13px;font-weight:600;color:#1e293b;">{escape(label)}</td>
-            <td align="right" style="font-size:12px;color:#475569;font-weight:600;">{escape(right_label)}</td>
+            <td style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.4;padding-right:12px;">{escape(label)}</td>
+            <td align="right" style="font-size:13px;color:#334155;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;">{escape(right_label)}</td>
           </tr>
           <tr>
-            <td colspan="2" style="padding-top:5px;">
-              <div style="width:100%;height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden;">
+            <td colspan="2" style="padding-top:6px;">
+              <div class="bar-track" style="width:100%;height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
                 <div style="width:{width}%;height:8px;background:{bar_color};border-radius:999px;"></div>
               </div>
             </td>
@@ -1241,10 +1281,38 @@ def _bar_row(label: str, right_label: str, pct: float, bar_color: str = "#ea580c
     """
 
 
-def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
-    """Render an executive, responsive, email-client-safe HTML intelligence email.
+def _build_executive_summary(report: Dict[str, Any]) -> str:
+    v = report["visitors"]
+    s = report["search"]
+    f = report["funnel"]
+    msg = report["messaging"]
+    comp = report.get("comparison") or {}
 
-    Returns (subject, html_body).
+    delta = comp.get("visitors_delta_pct")
+    if delta is not None and delta != 0:
+        trend_phrase = f" ({'+' if delta > 0 else ''}{delta}% vs. the previous comparable period)"
+    else:
+        trend_phrase = ""
+
+    parts = [
+        f"Suqafuran recorded {_plural(v['unique_visitors'], 'unique visitor')}{trend_phrase} across {_plural(v['total_sessions'], 'session')}",
+        f"{_plural(f['new_registrations'], 'new registration')}",
+        f"and {_plural(s['total_searches'], 'marketplace search')}.",
+    ]
+    summary = f"{parts[0]}, {parts[1]}, {parts[2]}"
+    if s["zero_result_searches"] > 0:
+        summary += f" {_plural(s['zero_result_searches'], 'search', 'searches')} ({s['zero_result_rate_pct']}%) returned zero results, highlighting immediate inventory opportunities."
+    elif msg["messages_sent"] > 0:
+        summary += f" Buyers and sellers exchanged {_plural(msg['messages_sent'], 'message')} with a {msg['read_rate_pct']}% read rate."
+    return summary
+
+
+def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
+    """Render an executive, accessible, responsive HTML intelligence email.
+
+    Applies Modern Web Guidance (typography, WCAG contrast, semantic tables,
+    light/dark & forced-colors support) with rock-solid inline fallbacks for
+    Gmail, Apple Mail, and Outlook. Returns (subject, html_body).
     """
     rt = report["report_type"]
     win = report["window"]
@@ -1259,74 +1327,79 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
     comp = report.get("comparison") or {}
     g_url = report["grafana_base_url"]
 
-    badge_colors = {
-        "morning": ("#f97316", "#fff7ed", "07:00 EAT EDITION"),
-        "midday": ("#0284c7", "#f0f9ff", "12:00 EAT EDITION"),
-        "evening": ("#7c3aed", "#f5f3ff", "17:00 EAT EDITION"),
+    edition_meta = {
+        "morning": ("#9a3412", "#ffedd5", "#fdba74", "07:00 EAT • Morning Edition"),
+        "midday": ("#075985", "#e0f2fe", "#7dd3fc", "12:00 EAT • Midday Edition"),
+        "evening": ("#5b21b6", "#ede9fe", "#c4b5fd", "17:00 EAT • Evening Edition"),
     }
-    accent, _, edition_label = badge_colors.get(rt, ("#ea580c", "#fff7ed", "DAILY EDITION"))
+    pill_fg, pill_bg, pill_border, edition_label = edition_meta.get(
+        rt, ("#9a3412", "#ffedd5", "#fdba74", "Daily Intelligence Edition")
+    )
 
     subject_date = win["report_date_eat"]
     subject = f"Suqafuran {report['title']} — {subject_date} ({v['unique_visitors']} Visitors, {f['new_registrations']} Signups)"
+    exec_summary = _build_executive_summary(report)
 
     partial_banner = ""
     if win["is_partial_period"]:
         partial_banner = (
-            '<tr><td style="padding:10px 28px 0 28px;">'
-            '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;font-size:12px;color:#92400e;">'
+            '<tr><td style="padding:14px 28px 0 28px;">'
+            '<div style="background:#fffbeb;border:1px solid #f59e0b;border-left:4px solid #d97706;border-radius:10px;padding:12px 16px;font-size:13px;line-height:1.5;color:#78350f;">'
             '<strong>&#9201; Incomplete Reporting Period:</strong> '
-            f'{escape(win["period_label"])}. Figures reflect live production telemetry recorded up to {escape(win["generated_at_eat"])}.'
+            f'{escape(win["period_label"])}. Metrics reflect live production telemetry recorded through {escape(win["generated_at_eat"])}.'
             "</div></td></tr>"
         )
 
-    # ── KPI Row ─────────────────────────────────────────────────────────────
+    # ── 2×2 Spacious Executive KPI Grid ─────────────────────────────────────
     kpi_row_1 = (
         _kpi_card(
             "Unique Visitors",
             f"{v['unique_visitors']:,}",
-            f"{v['total_sessions']:,} sessions • {v['registered_visitors']} reg / {v['anonymous_visitors']} anon",
-            accent="#ea580c",
+            f"{_plural(v['total_sessions'], 'session')} • {v['registered_visitors']} registered, {v['anonymous_visitors']} anonymous",
+            accent="#c2410c",
             delta=comp.get("visitors_delta_pct"),
         )
         + _kpi_card(
             "Registrations",
             f"{f['new_registrations']:,}",
-            f"{f['buyer_signups']} buyers • {f['seller_signups']} sellers ({f['registration_conversion_pct']}% conv)",
-            accent="#16a34a",
+            f"{_plural(f['buyer_signups'], 'buyer')}, {_plural(f['seller_signups'], 'seller')} ({f['registration_conversion_pct']}% conv.)",
+            accent="#15803d",
             delta=comp.get("registrations_delta_pct"),
         )
-        + _kpi_card(
-            "Searches",
+    )
+    kpi_row_2 = (
+        _kpi_card(
+            "Marketplace Searches",
             f"{s['total_searches']:,}",
             f"{s['zero_result_searches']} zero-result ({s['zero_result_rate_pct']}%) • {s['click_through_rate_pct']}% CTR",
-            accent="#2563eb",
+            accent="#1d4ed8",
             delta=comp.get("searches_delta_pct"),
         )
         + _kpi_card(
             "Messages Sent",
             f"{msg['messages_sent']:,}",
-            f"{msg['conversations_started']} new chats • {msg['read_rate_pct']}% read • {msg['avg_response_minutes']}m resp",
-            accent="#7c3aed",
+            f"{_plural(msg['conversations_started'], 'new chat')} • {msg['read_rate_pct']}% read • {msg['avg_response_minutes']}m reply",
+            accent="#6d28d9",
             delta=comp.get("messages_delta_pct"),
         )
     )
 
-    # ── Overnight / Live Activity Highlight Strip ───────────────────────────
+    # ── Clean Overnight / Live Pulse Strip (High-Contrast Tinted Surface) ──
     highlight_strip = ""
     if rt == "morning" and report.get("overnight"):
         ov = report["overnight"]
         highlight_strip = f"""
         <tr>
           <td style="padding:12px 28px 0 28px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0f172a;border-radius:10px;color:#ffffff;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" class="subtle-surface" style="background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #c2410c;border-radius:10px;">
               <tr>
                 <td style="padding:14px 18px;">
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:#fb923c;font-weight:700;">Overnight Activity (22:00 EAT – Now)</div>
-                  <div style="font-size:14px;margin-top:4px;color:#e2e8f0;">
-                    <strong style="color:#ffffff;">{ov['unique_visitors']:,}</strong> overnight visitors across
-                    <strong style="color:#ffffff;">{ov['total_sessions']:,}</strong> sessions
-                    ({ov['registered_visitors']} registered, {ov['anonymous_visitors']} anonymous, {ov['page_views']:,} page views).
-                    Currently live: <strong style="color:#4ade80;">{infra['live_active_visitors']} active visitors</strong>.
+                  <div style="font-size:13px;font-weight:700;color:#9a3412;line-height:1.4;">&#9790; Overnight Pulse (22:00 EAT – Present)</div>
+                  <div style="font-size:14px;color:#0f172a;margin-top:4px;line-height:1.55;">
+                    <strong>{_plural(ov['unique_visitors'], 'overnight visitor')}</strong> across
+                    <strong>{_plural(ov['total_sessions'], 'session')}</strong>
+                    ({ov['registered_visitors']} registered, {ov['anonymous_visitors']} anonymous, {_plural(ov['page_views'], 'page view')}).
+                    Live right now: <strong style="color:#15803d;">&#9679; {_plural(infra['live_active_visitors'], 'active visitor')}</strong>.
                   </div>
                 </td>
               </tr>
@@ -1341,13 +1414,13 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         highlight_strip = f"""
         <tr>
           <td style="padding:12px 28px 0 28px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0c4a6e;border-radius:10px;color:#ffffff;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" class="subtle-surface" style="background:#f0f9ff;border:1px solid #7dd3fc;border-left:4px solid #0369a1;border-radius:10px;">
               <tr>
                 <td style="padding:14px 18px;">
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:#7dd3fc;font-weight:700;">&#9679; Live On Suqafuran Right Now</div>
-                  <div style="font-size:14px;margin-top:4px;color:#e0f2fe;">
-                    <strong style="color:#ffffff;">{infra['live_active_visitors']}</strong> active visitors across
-                    <strong style="color:#ffffff;">{infra['live_active_sessions']}</strong> live sessions ({escape(plat_parts)}).
+                  <div style="font-size:13px;font-weight:700;color:#075985;line-height:1.4;">&#9679; Live Activity Right Now</div>
+                  <div style="font-size:14px;color:#0f172a;margin-top:4px;line-height:1.55;">
+                    <strong>{_plural(infra['live_active_visitors'], 'active visitor')}</strong> across
+                    <strong>{_plural(infra['live_active_sessions'], 'live session')}</strong> ({escape(plat_parts)}).
                   </div>
                 </td>
               </tr>
@@ -1359,16 +1432,16 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         highlight_strip = f"""
         <tr>
           <td style="padding:12px 28px 0 28px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#1e1b4b;border-radius:10px;color:#ffffff;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" class="subtle-surface" style="background:#f5f3ff;border:1px solid #c4b5fd;border-left:4px solid #6d28d9;border-radius:10px;">
               <tr>
                 <td style="padding:14px 18px;">
-                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:#c4b5fd;font-weight:700;">Daily Visitor Composition &amp; Previous-Day Comparison</div>
-                  <div style="font-size:14px;margin-top:4px;color:#e0e7ff;">
-                    New Sessions: <strong style="color:#ffffff;">{v['new_visitors']:,}</strong> &nbsp;|&nbsp;
-                    Returning: <strong style="color:#ffffff;">{v['returning_visitors']:,}</strong> &nbsp;|&nbsp;
-                    Registered: <strong style="color:#ffffff;">{v['registered_visitors']:,}</strong> &nbsp;|&nbsp;
-                    Anonymous: <strong style="color:#ffffff;">{v['anonymous_visitors']:,}</strong> &nbsp;|&nbsp;
-                    Prev Day Visitors: <strong style="color:#ffffff;">{comp.get('prev_unique_visitors', 0):,}</strong>
+                  <div style="font-size:13px;font-weight:700;color:#5b21b6;line-height:1.4;">Daily Composition &amp; Prior-Day Baseline</div>
+                  <div style="font-size:14px;color:#0f172a;margin-top:4px;line-height:1.55;">
+                    New Sessions: <strong>{v['new_visitors']:,}</strong> &nbsp;&bull;&nbsp;
+                    Returning: <strong>{v['returning_visitors']:,}</strong> &nbsp;&bull;&nbsp;
+                    Registered: <strong>{v['registered_visitors']:,}</strong> &nbsp;&bull;&nbsp;
+                    Anonymous: <strong>{v['anonymous_visitors']:,}</strong> &nbsp;&bull;&nbsp;
+                    Prior Day Visitors: <strong>{comp.get('prev_unique_visitors', 0):,}</strong>
                   </div>
                 </td>
               </tr>
@@ -1377,22 +1450,29 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         </tr>
         """
 
-    # ── Top Cities Chart ────────────────────────────────────────────────────
+    # ── Top Visitor Cities (Full-Width Clean Semantic Table + Visual Bar) ──
     if report["top_cities"]:
-        city_bars = "".join(
-            _bar_row(
-                f"{c['city']}, {c['country']}",
-                f"{c['sessions']:,} sessions • {c['visitors']:,} visitors ({c['share_pct']}%)",
-                c["share_pct"],
-                bar_color="#ea580c",
-            )
-            for c in report["top_cities"][:6]
+        city_rows = "".join(
+            f"""
+            <tr style="background:{'#f8fafc' if i % 2 else '#ffffff'};">
+              <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;line-height:1.4;">
+                {escape(_format_location(c['city'], c['country']))}
+                <div style="width:100%;height:5px;background:#e2e8f0;border-radius:999px;margin-top:6px;overflow:hidden;">
+                  <div style="width:{max(min(int(round(c['share_pct'])), 100), 4)}%;height:5px;background:#c2410c;border-radius:999px;"></div>
+                </div>
+              </td>
+              <td align="right" valign="top" style="padding:10px 14px;font-size:14px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{c['sessions']:,}</td>
+              <td align="right" valign="top" style="padding:10px 14px;font-size:14px;color:#334155;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{c['visitors']:,}</td>
+              <td align="right" valign="top" style="padding:10px 14px;font-size:13px;font-weight:700;color:#9a3412;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{c['share_pct']}%</td>
+            </tr>
+            """
+            for i, c in enumerate(report["top_cities"][:6])
         )
     else:
-        city_bars = '<tr><td style="font-size:13px;color:#64748b;padding:8px 0;">No city-level visitor sessions recorded in this period.</td></tr>'
+        city_rows = '<tr><td colspan="4" style="padding:14px;font-size:14px;color:#475569;">No city-level visitor sessions recorded in this period.</td></tr>'
 
-    # ── Customer Journey Funnel ─────────────────────────────────────────────
-    funnel_colors = ["#0f172a", "#2563eb", "#0284c7", "#0d9488", "#d97706", "#16a34a"]
+    # ── Customer Journey Funnel (Full-Width Clean Progress Bars) ───────────
+    funnel_colors = ["#0f172a", "#1d4ed8", "#0369a1", "#0f766e", "#b45309", "#15803d"]
     funnel_bars = "".join(
         _bar_row(
             st["label"],
@@ -1409,112 +1489,128 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         rv_rows = "".join(
             f"""
             <tr style="background:{'#f8fafc' if i % 2 else '#ffffff'};">
-              <td style="padding:8px 10px;font-size:12px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(rv['full_name'])}</td>
-              <td style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">{escape(rv['account_type'])}</td>
-              <td style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">{escape(rv['location'])}</td>
-              <td style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">{escape(rv['platform'])}</td>
-              <td style="padding:8px 10px;font-size:12px;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(rv['current_activity'])}</td>
-              <td align="right" style="padding:8px 10px;font-size:12px;color:#64748b;border-bottom:1px solid #e2e8f0;">{escape(rv['last_active_eat'])}</td>
+              <td style="padding:10px 12px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(rv['full_name'])}</td>
+              <td style="padding:10px 12px;font-size:13px;color:#334155;border-bottom:1px solid #e2e8f0;">{escape(rv['account_type'])}</td>
+              <td style="padding:10px 12px;font-size:13px;color:#334155;border-bottom:1px solid #e2e8f0;">{escape(rv['location'])}</td>
+              <td style="padding:10px 12px;font-size:13px;color:#334155;border-bottom:1px solid #e2e8f0;">{escape(rv['platform'])}</td>
+              <td style="padding:10px 12px;font-size:13px;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(rv['current_activity'])}</td>
+              <td align="right" style="padding:10px 12px;font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{escape(rv['last_active_eat'])}</td>
             </tr>
             """
             for i, rv in enumerate(report["registered_visitors"][:8])
         )
         reg_visitors_section = (
             _section_header(
-                "Registered Visitors Activity (Authorized Admin View)",
-                "Identified from authenticated backend sessions — never self-reported by frontend",
+                "Registered Visitors Activity",
+                "Authenticated backend sessions only — never self-reported by the client",
             )
             + f"""
             <tr>
               <td style="padding:0 28px;">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                  <tr style="background:#f1f5f9;">
-                    <th align="left" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Visitor</th>
-                    <th align="left" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Account</th>
-                    <th align="left" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Location</th>
-                    <th align="left" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Platform</th>
-                    <th align="left" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Activity</th>
-                    <th align="right" style="padding:8px 10px;font-size:11px;color:#475569;text-transform:uppercase;">Last Active</th>
-                  </tr>
-                  {rv_rows}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;">
+                  <thead>
+                    <tr style="background:#f1f5f9;">
+                      <th scope="col" align="left" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Visitor</th>
+                      <th scope="col" align="left" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Account</th>
+                      <th scope="col" align="left" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Location</th>
+                      <th scope="col" align="left" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Platform</th>
+                      <th scope="col" align="left" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Activity</th>
+                      <th scope="col" align="right" style="padding:10px 12px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Last Active</th>
+                    </tr>
+                  </thead>
+                  <tbody>{rv_rows}</tbody>
                 </table>
               </td>
             </tr>
             """
         )
 
-    # ── Search Intelligence Tables ──────────────────────────────────────────
+    # ── Search Intelligence Tables (Spacious & Uncramped) ───────────────────
     pop_search_rows = "".join(
         f"""
         <tr style="background:{'#f8fafc' if i % 2 else '#ffffff'};">
-          <td style="padding:7px 10px;font-size:12px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(t['query'])}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;color:#0f172a;font-weight:700;border-bottom:1px solid #e2e8f0;">{t['searches']}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;color:#64748b;border-bottom:1px solid #e2e8f0;">{t['avg_results']}</td>
+          <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;overflow-wrap:break-word;">{escape(t['query'])}</td>
+          <td align="right" style="padding:10px 14px;font-size:14px;color:#0f172a;font-weight:700;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{t['searches']:,}</td>
+          <td align="right" style="padding:10px 14px;font-size:14px;color:#475569;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{t['avg_results']}</td>
         </tr>
         """
         for i, t in enumerate(s["popular_terms"][:6])
-    ) or '<tr><td colspan="3" style="padding:10px;font-size:12px;color:#64748b;">No searches recorded in this period.</td></tr>'
+    ) or '<tr><td colspan="3" style="padding:14px;font-size:14px;color:#475569;">No searches recorded in this period.</td></tr>'
 
     zero_search_rows = "".join(
         f"""
         <tr style="background:{'#fff7ed' if i % 2 else '#ffffff'};">
-          <td style="padding:7px 10px;font-size:12px;font-weight:600;color:#9a3412;border-bottom:1px solid #fed7aa;">{escape(t['query'])}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;color:#9a3412;font-weight:700;border-bottom:1px solid #fed7aa;">{t['searches']}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;color:#7c2d12;border-bottom:1px solid #fed7aa;">{escape(t['top_location'])}</td>
+          <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#9a3412;border-bottom:1px solid #fed7aa;overflow-wrap:break-word;">{escape(t['query'])}</td>
+          <td align="right" style="padding:10px 14px;font-size:14px;color:#9a3412;font-weight:700;border-bottom:1px solid #fed7aa;white-space:nowrap;font-variant-numeric:tabular-nums;">{t['searches']:,}</td>
+          <td align="right" style="padding:10px 14px;font-size:13px;color:#7c2d12;border-bottom:1px solid #fed7aa;white-space:nowrap;">{escape(_format_location(t['top_location'], ''))}</td>
         </tr>
         """
         for i, t in enumerate(s["zero_result_terms"][:6])
-    ) or '<tr><td colspan="3" style="padding:10px;font-size:12px;color:#64748b;">Zero missing-inventory searches in this period.</td></tr>'
+    ) or '<tr><td colspan="3" style="padding:14px;font-size:14px;color:#475569;">No zero-result searches in this period.</td></tr>'
 
     # ── Product, Category & Seller Performance ──────────────────────────────
     prod_rows = "".join(
         f"""
         <tr style="background:{'#f8fafc' if i % 2 else '#ffffff'};">
-          <td style="padding:7px 10px;font-size:12px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(p['title'])}</td>
-          <td style="padding:7px 10px;font-size:12px;color:#64748b;border-bottom:1px solid #e2e8f0;">{escape(p['category'])}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{p['views']}</td>
-          <td align="right" style="padding:7px 10px;font-size:12px;font-weight:700;color:#16a34a;border-bottom:1px solid #e2e8f0;">{p['contacts']}</td>
+          <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;overflow-wrap:break-word;">{escape(p['title'])}</td>
+          <td style="padding:10px 14px;font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;">{escape(p['category'])}</td>
+          <td align="right" style="padding:10px 14px;font-size:14px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{p['views']:,}</td>
+          <td align="right" style="padding:10px 14px;font-size:14px;font-weight:700;color:#15803d;border-bottom:1px solid #e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;">{p['contacts']:,}</td>
         </tr>
         """
         for i, p in enumerate(cat["top_products"][:5])
-    ) or '<tr><td colspan="4" style="padding:10px;font-size:12px;color:#64748b;">No product view events recorded in this period.</td></tr>'
+    ) or '<tr><td colspan="4" style="padding:14px;font-size:14px;color:#475569;">No product view events recorded in this period.</td></tr>'
 
     seller_block = ""
     if cat["top_sellers"]:
         s_rows = "".join(
             f"""
             <tr style="background:{'#f8fafc' if i % 2 else '#ffffff'};">
-              <td style="padding:7px 10px;font-size:12px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(sl['seller_name'])}</td>
-              <td align="right" style="padding:7px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">{sl['active_listings']}</td>
-              <td align="right" style="padding:7px 10px;font-size:12px;color:#0f172a;font-weight:700;border-bottom:1px solid #e2e8f0;">{sl['listing_views']}</td>
-              <td align="right" style="padding:7px 10px;font-size:12px;color:#16a34a;font-weight:700;border-bottom:1px solid #e2e8f0;">{sl['buyer_contacts']}</td>
+              <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#0f172a;border-bottom:1px solid #e2e8f0;">{escape(sl['seller_name'])}</td>
+              <td align="right" style="padding:10px 14px;font-size:14px;color:#475569;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums;">{sl['active_listings']:,}</td>
+              <td align="right" style="padding:10px 14px;font-size:14px;color:#0f172a;font-weight:700;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums;">{sl['listing_views']:,}</td>
+              <td align="right" style="padding:10px 14px;font-size:14px;color:#15803d;font-weight:700;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums;">{sl['buyer_contacts']:,}</td>
             </tr>
             """
             for i, sl in enumerate(cat["top_sellers"])
         )
         seller_block = f"""
-        <div style="font-size:12px;font-weight:700;color:#475569;margin:14px 0 6px 0;text-transform:uppercase;letter-spacing:0.5px;">Top Seller Performance</div>
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-          <tr style="background:#f1f5f9;">
-            <th align="left" style="padding:7px 10px;font-size:11px;color:#475569;">Seller</th>
-            <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Listings</th>
-            <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Views</th>
-            <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Contacts</th>
-          </tr>
-          {s_rows}
+        <div style="font-size:13px;font-weight:700;color:#334155;margin:16px 0 8px 0;">Top Seller Performance</div>
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;">
+          <thead>
+            <tr style="background:#f1f5f9;">
+              <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Seller</th>
+              <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Listings</th>
+              <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Views</th>
+              <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Contacts</th>
+            </tr>
+          </thead>
+          <tbody>{s_rows}</tbody>
         </table>
         """
 
-    # ── Infrastructure Health Pills ─────────────────────────────────────────
-    def _status_pill(ok: Optional[bool], ok_text: str, bad_text: str, unknown_text: str = "Grafana Live") -> str:
+    # ── Infrastructure Health Cards (2×2 Grid, Icon + Text Status Pills) ───
+    def _status_pill(ok: Optional[bool], ok_text: str, bad_text: str, unknown_text: str = "View on Grafana") -> str:
         if ok is True:
-            return f'<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;">&#10003; {escape(ok_text)}</span>'
+            return (
+                '<span style="display:inline-block;padding:4px 10px;border-radius:999px;'
+                'background:#dcfce7;color:#14532d;border:1px solid #86efac;font-size:12px;font-weight:700;line-height:1.2;">'
+                f'&#10003; {escape(ok_text)}</span>'
+            )
         if ok is False:
-            return f'<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;">&#10007; {escape(bad_text)}</span>'
-        return f'<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:700;">&#9679; {escape(unknown_text)}</span>'
+            return (
+                '<span style="display:inline-block;padding:4px 10px;border-radius:999px;'
+                'background:#fee2e2;color:#7f1d1d;border:1px solid #fca5a5;font-size:12px;font-weight:700;line-height:1.2;">'
+                f'&#10007; {escape(bad_text)}</span>'
+            )
+        return (
+            '<span style="display:inline-block;padding:4px 10px;border-radius:999px;'
+            'background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-size:12px;font-weight:700;line-height:1.2;">'
+            f'&#9679; {escape(unknown_text)}</span>'
+        )
 
     db_conn_label = (
-        f"Healthy ({infra['db_active_connections']}/{infra['db_max_connections']} conns)"
+        f"Healthy ({infra['db_active_connections']}/{infra['db_max_connections']})"
         if infra["db_active_connections"] is not None
         else "Healthy"
     )
@@ -1524,7 +1620,12 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         else "Healthy"
     )
     api_err_text = (
-        f"{infra['api_5xx_1h']} 5xx (1h)" if infra["api_5xx_1h"] is not None else "Check Grafana"
+        f"{infra['api_5xx_1h']} 5xx (1h)" if infra["api_5xx_1h"] is not None else "Live on Grafana"
+    )
+    fe_err_pill = _status_pill(
+        infra["frontend_errors"] == 0,
+        "0 errors",
+        _plural(infra["frontend_errors"], "error"),
     )
 
     # ── Alerts Box ──────────────────────────────────────────────────────────
@@ -1532,51 +1633,58 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
         alert_items = "".join(
             f"""
             <tr>
-              <td style="padding:8px 12px;border-bottom:1px solid #fecaca;">
-                <span style="display:inline-block;padding:2px 7px;border-radius:4px;background:{'#dc2626' if a['severity']=='critical' else '#d97706'};color:#ffffff;font-size:10px;font-weight:800;text-transform:uppercase;">{escape(a['severity'])}</span>
-                <strong style="font-size:12px;color:#7f1d1d;margin-left:6px;">{escape(a['title'])}</strong>
-                <span style="font-size:11px;color:#991b1b;float:right;">{escape(a['triggered_at_eat'])}</span>
-                <div style="font-size:12px;color:#7f1d1d;margin-top:4px;">{escape(a['summary'])}</div>
+              <td style="padding:12px 16px;border-bottom:1px solid #fecaca;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td>
+                      <span style="display:inline-block;padding:2px 8px;border-radius:6px;background:{'#b91c1c' if a['severity']=='critical' else '#b45309'};color:#ffffff;font-size:11px;font-weight:700;">{escape(a['severity'].title())}</span>
+                      <strong style="font-size:14px;color:#7f1d1d;margin-left:8px;">{escape(a['title'])}</strong>
+                    </td>
+                    <td align="right" style="font-size:12px;color:#991b1b;white-space:nowrap;">{escape(a['triggered_at_eat'])}</td>
+                  </tr>
+                </table>
+                <div style="font-size:13px;color:#7f1d1d;margin-top:6px;line-height:1.5;">{escape(a['summary'])}</div>
               </td>
             </tr>
             """
             for a in infra["outstanding_alerts"][:5]
         )
         alerts_html = f"""
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fef2f2;border:1px solid #fca5a5;border-radius:10px;overflow:hidden;">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fef2f2;border:1px solid #f87171;border-radius:10px;overflow:hidden;">
           {alert_items}
         </table>
         """
     else:
         alerts_html = """
-        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;font-size:13px;color:#166534;">
-          <strong>&#10003; No Outstanding Critical Alerts</strong> — Zero critical incidents triggered in the last 24 hours.
+        <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.5;color:#14532d;">
+          <strong>&#10003; All Clear:</strong> Zero critical incidents triggered in the last 24 hours.
         </div>
         """
 
     # ── Actionable Recommendations ──────────────────────────────────────────
-    priority_colors = {
-        "Critical": ("#dc2626", "#fef2f2"),
-        "Security": ("#9333ea", "#faf5ff"),
-        "High": ("#ea580c", "#fff7ed"),
-        "Growth": ("#2563eb", "#eff6ff"),
-        "Conversion": ("#0284c7", "#f0f9ff"),
-        "Operations": ("#d97706", "#fffbeb"),
-        "Marketplace": ("#0d9488", "#f0fdfa"),
-        "Healthy": ("#16a34a", "#f0fdf4"),
+    priority_styles = {
+        "Critical": ("#b91c1c", "#fef2f2", "#fca5a5", "&#9888;"),
+        "Security": ("#6d28d9", "#faf5ff", "#d8b4fe", "&#128274;"),
+        "High": ("#9a3412", "#fff7ed", "#fdba74", "&#9889;"),
+        "Growth": ("#1d4ed8", "#eff6ff", "#93c5fd", "&#128200;"),
+        "Conversion": ("#0369a1", "#f0f9ff", "#7dd3fc", "&#127919;"),
+        "Operations": ("#b45309", "#fffbeb", "#fcd34d", "&#9881;"),
+        "Marketplace": ("#0f766e", "#f0fdfa", "#5eead4", "&#128172;"),
+        "Healthy": ("#15803d", "#f0fdf4", "#86efac", "&#10003;"),
     }
     rec_rows = "".join(
         f"""
         <tr>
-          <td style="padding:10px 14px;background:{priority_colors.get(r['priority'], ('#475569','#f8fafc'))[1]};border-left:4px solid {priority_colors.get(r['priority'], ('#475569','#f8fafc'))[0]};border-radius:6px;">
-            <div style="font-size:12px;font-weight:800;color:#0f172a;">
-              <span style="color:{priority_colors.get(r['priority'], ('#475569','#f8fafc'))[0]};text-transform:uppercase;font-size:10px;letter-spacing:0.6px;margin-right:6px;">[{escape(r['priority'])}]</span>
+          <td style="padding:14px 16px;background:{priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[1]};border:1px solid {priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[2]};border-left:4px solid {priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[0]};border-radius:10px;">
+            <div style="font-size:14px;font-weight:700;color:#0f172a;line-height:1.4;">
+              <span style="color:{priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[0]};margin-right:6px;" aria-hidden="true">{priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[3]}</span>
+              <span style="color:{priority_styles.get(r['priority'], ('#334155','#f8fafc','#cbd5e1','&#8226;'))[0]};font-weight:700;margin-right:6px;">{escape(r['priority'])}:</span>
               {escape(r['title'])}
             </div>
-            <div style="font-size:12px;color:#334155;margin-top:3px;line-height:18px;">{escape(r['detail'])}</div>
+            <div style="font-size:13px;color:#1e293b;margin-top:5px;line-height:1.55;">{escape(r['detail'])}</div>
           </td>
         </tr>
-        <tr><td height="8"></td></tr>
+        <tr><td height="10"></td></tr>
         """
         for r in report["recommendations"]
     )
@@ -1586,70 +1694,130 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
   <title>{escape(subject)}</title>
+  <style>
+    :root {{ color-scheme: light dark; }}
+    body {{
+      margin: 0;
+      padding: 0;
+      line-height: 1.5;
+      text-align: start;
+      -webkit-text-size-adjust: 100%;
+    }}
+    h1, h2, h3, th {{ text-wrap: balance; }}
+    p {{ text-wrap: pretty; }}
+    a {{ overflow-wrap: break-word; }}
+    @media (max-width: 600px) {{
+      .outer-pad {{ padding: 12px 8px !important; }}
+      .stack-col {{ display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 6px 0 !important; }}
+      .inner-pad {{ padding-left: 18px !important; padding-right: 18px !important; }}
+      .kpi-val {{ font-size: 26px !important; }}
+    }}
+    @media (prefers-color-scheme: dark) {{
+      body, .email-bg {{ background-color: #0b1120 !important; color: #f8fafc !important; }}
+      .report-shell {{ background-color: #111827 !important; border-color: #334155 !important; }}
+      .card-surface {{ background-color: #1e293b !important; border-color: #334155 !important; }}
+      .subtle-surface {{ background-color: #1e293b !important; border-color: #334155 !important; }}
+      .section-title, .kpi-val, .ink-strong {{ color: #f8fafc !important; }}
+      .muted-text {{ color: #cbd5e1 !important; }}
+      .bar-track {{ background-color: #334155 !important; }}
+    }}
+    @media (forced-colors: active) {{
+      .card-surface, .data-table, .report-shell {{ border: 1px solid CanvasText !important; }}
+      .cta-btn {{ border: 2px solid ButtonText !important; }}
+    }}
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;padding:24px 12px;">
+<body class="email-bg" style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.5;">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0" class="email-bg" style="background-color:#f1f5f9;">
     <tr>
-      <td align="center">
-        <table width="680" cellpadding="0" cellspacing="0" border="0" style="max-width:680px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,0.08);border:1px solid #e2e8f0;">
-          <!-- Header Banner -->
+      <td align="center" class="outer-pad" style="padding:28px 14px;">
+        <table width="640" cellpadding="0" cellspacing="0" border="0" class="report-shell" style="max-width:640px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #cbd5e1;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+          <!-- Top Brand Accent Bar -->
           <tr>
-            <td style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 65%,#7c2d12 100%);background-color:#0f172a;padding:28px 28px 24px 28px;">
+            <td style="height:4px;background:#c2410c;font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+
+          <!-- Clean Editorial Header -->
+          <tr>
+            <td class="inner-pad" style="padding:26px 28px 20px 28px;border-bottom:1px solid #e2e8f0;">
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td valign="middle">
-                    <img src="https://suqafuran.com/icon1.png" alt="Suqafuran" width="38" height="38" style="display:inline-block;vertical-align:middle;border-radius:8px;background:#ffffff;padding:3px;" />
-                    <span style="font-size:20px;font-weight:900;color:#ffffff;vertical-align:middle;margin-left:10px;letter-spacing:-0.4px;">SUQAFURAN</span>
-                    <span style="font-size:12px;color:#fdba74;vertical-align:middle;margin-left:6px;font-weight:600;">INTELLIGENCE</span>
+                    <table cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td valign="middle" style="padding-right:10px;">
+                          <img src="https://suqafuran.com/icon1.png" alt="Suqafuran logo" width="32" height="32" style="display:block;border-radius:8px;border:1px solid #e2e8f0;" />
+                        </td>
+                        <td valign="middle">
+                          <div class="ink-strong" style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:-0.01em;line-height:1.2;">Suqafuran Intelligence</div>
+                          <div class="muted-text" style="font-size:12px;color:#475569;line-height:1.3;">Automated Operations Digest</div>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
                   <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background:{accent};color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.6px;">{escape(edition_label)}</span>
-                  </td>
-                </tr>
-                <tr>
-                  <td colspan="2" style="padding-top:18px;">
-                    <div style="font-size:24px;font-weight:800;color:#ffffff;letter-spacing:-0.4px;">{escape(report['title'])}</div>
-                    <div style="font-size:13px;color:#cbd5e1;margin-top:6px;line-height:19px;">
-                      <strong>Reporting Period:</strong> {escape(win['period_label'])}<br />
-                      <strong>Generated:</strong> {escape(win['generated_at_eat'])} &nbsp;&bull;&nbsp; <strong>Timezone:</strong> {escape(win['timezone_name'])}
-                    </div>
+                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:{pill_bg};color:{pill_fg};border:1px solid {pill_border};font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;">{escape(edition_label)}</span>
                   </td>
                 </tr>
               </table>
+
+              <h1 class="section-title" style="margin:20px 0 8px 0;font-size:26px;line-height:1.25;font-weight:800;color:#0f172a;letter-spacing:-0.025em;text-wrap:balance;">{escape(report['title'])}</h1>
+
+              <div class="muted-text" style="font-size:13px;color:#475569;line-height:1.55;">
+                <strong class="ink-strong" style="color:#0f172a;">Period:</strong> {escape(win['period_label'])}<br />
+                <strong class="ink-strong" style="color:#0f172a;">Generated:</strong> {escape(win['generated_at_eat'])} &nbsp;&bull;&nbsp; <strong class="ink-strong" style="color:#0f172a;">Timezone:</strong> {escape(win['timezone_name'])}
+              </div>
+
+              <!-- Executive Takeaway -->
+              <p class="subtle-surface" style="margin:16px 0 0 0;padding:12px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:14px;line-height:1.55;color:#1e293b;">
+                {escape(exec_summary)}
+              </p>
             </td>
           </tr>
 
           {partial_banner}
 
-          <!-- Executive KPI Grid -->
+          <!-- 2×2 Spacious Executive KPI Grid -->
           <tr>
-            <td style="padding:18px 22px 6px 22px;">
+            <td class="inner-pad" style="padding:18px 22px 4px 22px;">
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>{kpi_row_1}</tr>
+                <tr>{kpi_row_2}</tr>
               </table>
             </td>
           </tr>
 
           {highlight_strip}
 
-          <!-- Geographic Highlights + Customer Funnel (Side by Side) -->
-          {_section_header("Geographic Highlights &amp; Customer Journey", "Top visitor cities and marketplace conversion funnel")}
+          <!-- Geographic Highlights (Full Width, Clean Table + Bar) -->
+          {_section_header("Geographic Highlights", "Top visitor cities ranked by session volume")}
           <tr>
-            <td style="padding:0 28px;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0">
+            <td class="inner-pad" style="padding:0 28px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;">
+                <thead>
+                  <tr style="background:#f1f5f9;">
+                    <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">City &amp; Country</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Sessions</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Visitors</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Share</th>
+                  </tr>
+                </thead>
+                <tbody>{city_rows}</tbody>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Customer Journey Funnel (Full Width) -->
+          {_section_header("Customer Journey Funnel", "Session progression from landing through seller contact and registration")}
+          <tr>
+            <td class="inner-pad" style="padding:0 28px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;">
                 <tr>
-                  <td width="50%" valign="top" style="padding-right:10px;">
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;">
-                      <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Top Visitor Cities</div>
-                      <table width="100%" cellpadding="0" cellspacing="0" border="0">{city_bars}</table>
-                    </div>
-                  </td>
-                  <td width="50%" valign="top" style="padding-left:10px;">
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;">
-                      <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Customer Journey Funnel</div>
-                      <table width="100%" cellpadding="0" cellspacing="0" border="0">{funnel_bars}</table>
-                    </div>
+                  <td style="padding:12px 18px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0">{funnel_bars}</table>
                   </td>
                 </tr>
               </table>
@@ -1658,135 +1826,153 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
 
           {reg_visitors_section}
 
-          <!-- Search Intelligence -->
-          {_section_header("Search Intelligence &amp; Missing Inventory Opportunities", f"{s['total_searches']:,} total searches • {s['zero_result_searches']:,} zero-result searches ({s['zero_result_rate_pct']}%)")}
+          <!-- Search Intelligence (Full-Width Clean Stacked Tables) -->
+          {_section_header("Search Intelligence & Missing Inventory", f"{_plural(s['total_searches'], 'total search', 'total searches')} • {_plural(s['zero_result_searches'], 'zero-result query', 'zero-result queries')} ({s['zero_result_rate_pct']}%)")}
           <tr>
-            <td style="padding:0 28px;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="50%" valign="top" style="padding-right:8px;">
-                    <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;text-transform:uppercase;">Popular Search Terms</div>
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                      <tr style="background:#f1f5f9;">
-                        <th align="left" style="padding:7px 10px;font-size:11px;color:#475569;">Query</th>
-                        <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Hits</th>
-                        <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Avg Res</th>
-                      </tr>
-                      {pop_search_rows}
-                    </table>
-                  </td>
-                  <td width="50%" valign="top" style="padding-left:8px;">
-                    <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:6px;text-transform:uppercase;">Zero-Result Searches (Gaps)</div>
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #fed7aa;border-radius:8px;overflow:hidden;">
-                      <tr style="background:#ffedd5;">
-                        <th align="left" style="padding:7px 10px;font-size:11px;color:#9a3412;">Missing Query</th>
-                        <th align="right" style="padding:7px 10px;font-size:11px;color:#9a3412;">Hits</th>
-                        <th align="right" style="padding:7px 10px;font-size:11px;color:#9a3412;">Top City</th>
-                      </tr>
-                      {zero_search_rows}
-                    </table>
-                  </td>
-                </tr>
+            <td class="inner-pad" style="padding:0 28px;">
+              <div style="font-size:13px;font-weight:700;color:#334155;margin-bottom:8px;">Popular Search Terms</div>
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;margin-bottom:16px;">
+                <thead>
+                  <tr style="background:#f1f5f9;">
+                    <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Search Query</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Searches</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Avg Results</th>
+                  </tr>
+                </thead>
+                <tbody>{pop_search_rows}</tbody>
+              </table>
+
+              <div style="font-size:13px;font-weight:700;color:#9a3412;margin-bottom:8px;">Zero-Result Searches (Unmet Buyer Demand)</div>
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #fdba74;border-radius:10px;overflow:hidden;border-collapse:separate;">
+                <thead>
+                  <tr style="background:#ffedd5;">
+                    <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#9a3412;border-bottom:1px solid #fdba74;">Missing Query</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#9a3412;border-bottom:1px solid #fdba74;">Searches</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#9a3412;border-bottom:1px solid #fdba74;">Top Location</th>
+                  </tr>
+                </thead>
+                <tbody>{zero_search_rows}</tbody>
               </table>
             </td>
           </tr>
 
           <!-- Product, Category & Seller Engagement -->
-          {_section_header("Product, Category &amp; Seller Engagement", f"{f['listings_published']:,} listings published • {f['seller_contacts']:,} seller contacts • {f['buyer_conversion_pct']}% product-to-contact")}
+          {_section_header("Product, Category & Seller Performance", f"{_plural(f['listings_published'], 'listing')} published • {_plural(f['seller_contacts'], 'seller contact')} • {f['buyer_conversion_pct']}% product-to-contact")}
           <tr>
-            <td style="padding:0 28px;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                <tr style="background:#f1f5f9;">
-                  <th align="left" style="padding:7px 10px;font-size:11px;color:#475569;">Popular Listing</th>
-                  <th align="left" style="padding:7px 10px;font-size:11px;color:#475569;">Category</th>
-                  <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Views</th>
-                  <th align="right" style="padding:7px 10px;font-size:11px;color:#475569;">Contacts</th>
-                </tr>
-                {prod_rows}
+            <td class="inner-pad" style="padding:0 28px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="data-table" style="border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;border-collapse:separate;">
+                <thead>
+                  <tr style="background:#f1f5f9;">
+                    <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Popular Listing</th>
+                    <th scope="col" align="left" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Category</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Views</th>
+                    <th scope="col" align="right" style="padding:10px 14px;font-size:12px;font-weight:700;color:#334155;border-bottom:1px solid #cbd5e1;">Contacts</th>
+                  </tr>
+                </thead>
+                <tbody>{prod_rows}</tbody>
               </table>
               {seller_block}
             </td>
           </tr>
 
-          <!-- Authentication, OTP, Password Reset & Email Delivery -->
-          {_section_header("Authentication, OTP, Password Resets &amp; Email Performance", "Metadata only — zero OTP values, passwords, or reset tokens ever recorded")}
+          <!-- Authentication, OTP & Email Delivery -->
+          {_section_header("Authentication, OTP & Email Delivery", "Operational metadata only — zero OTP values, passwords, or reset tokens")}
           <tr>
-            <td style="padding:0 28px;">
+            <td class="inner-pad" style="padding:0 22px;">
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td width="50%" valign="top" style="padding-right:8px;">
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;">
-                      <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;margin-bottom:8px;">OTP &amp; Password Resets</div>
-                      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:#334155;">
-                        <tr><td style="padding:4px 0;">OTP Requested / Dispatched</td><td align="right" style="font-weight:700;">{otp['otp_requested']} / {otp['otp_dispatched']}</td></tr>
-                        <tr><td style="padding:4px 0;">OTP Delivered / Failed</td><td align="right" style="font-weight:700;">{otp['otp_delivered']} / <span style="color:{'#dc2626' if otp['otp_delivery_failed'] else '#16a34a'};">{otp['otp_delivery_failed']}</span></td></tr>
-                        <tr><td style="padding:4px 0;">OTP Verified (Conv Rate)</td><td align="right" style="font-weight:700;">{otp['otp_verified']} ({otp['otp_conversion_pct']}%)</td></tr>
-                        <tr><td style="padding:4px 0;">OTP Failed / Expired / Resent</td><td align="right" style="font-weight:700;">{otp['otp_verify_failed']} / {otp['otp_expired']} / {otp['otp_resent']}</td></tr>
-                        <tr><td style="padding:4px 0;border-top:1px solid #e2e8f0;padding-top:6px;">Password Resets Requested / Done</td><td align="right" style="font-weight:700;border-top:1px solid #e2e8f0;padding-top:6px;">{otp['reset_requested']} / {otp['reset_completed']} ({otp['reset_success_pct']}%)</td></tr>
-                        <tr><td style="padding:4px 0;">Suspicious Reset Identifiers</td><td align="right" style="font-weight:700;color:{'#dc2626' if otp['suspicious_reset_accounts'] else '#16a34a'};">{otp['suspicious_reset_accounts']}</td></tr>
-                      </table>
-                    </div>
+                  <td width="50%" valign="top" class="stack-col" style="padding:6px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;">
+                      <tr>
+                        <td style="padding:16px;">
+                          <div class="ink-strong" style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:10px;">OTP &amp; Password Resets</div>
+                          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;color:#334155;font-variant-numeric:tabular-nums;">
+                            <tr><td style="padding:5px 0;">OTP Requested / Dispatched</td><td align="right" style="font-weight:700;color:#0f172a;">{otp['otp_requested']} / {otp['otp_dispatched']}</td></tr>
+                            <tr><td style="padding:5px 0;">OTP Delivered / Failed</td><td align="right" style="font-weight:700;">{otp['otp_delivered']} / <span style="color:{'#b91c1c' if otp['otp_delivery_failed'] else '#15803d'};">{otp['otp_delivery_failed']}</span></td></tr>
+                            <tr><td style="padding:5px 0;">OTP Verified (Conv.)</td><td align="right" style="font-weight:700;color:#0f172a;">{otp['otp_verified']} ({otp['otp_conversion_pct']}%)</td></tr>
+                            <tr><td style="padding:5px 0;">Failed / Expired / Resent</td><td align="right" style="font-weight:700;color:#0f172a;">{otp['otp_verify_failed']} / {otp['otp_expired']} / {otp['otp_resent']}</td></tr>
+                            <tr><td style="padding:7px 0 5px 0;border-top:1px solid #e2e8f0;">Resets Req. / Completed</td><td align="right" style="font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;padding-top:7px;">{otp['reset_requested']} / {otp['reset_completed']} ({otp['reset_success_pct']}%)</td></tr>
+                            <tr><td style="padding:5px 0;">Suspicious Reset Flags</td><td align="right" style="font-weight:700;color:{'#b91c1c' if otp['suspicious_reset_accounts'] else '#15803d'};">{otp['suspicious_reset_accounts']}</td></tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
-                  <td width="50%" valign="top" style="padding-left:8px;">
-                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;">
-                      <div style="font-size:12px;font-weight:800;color:#0f172a;text-transform:uppercase;margin-bottom:8px;">Email Delivery (Resend + SMTP)</div>
-                      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px;color:#334155;">
-                        <tr><td style="padding:4px 0;">Total Sent / Confirmed Delivered</td><td align="right" style="font-weight:700;">{em['total_sent']} / {em['total_delivered']} ({em['delivery_rate_pct']}%)</td></tr>
-                        <tr><td style="padding:4px 0;">Bounced / Failed</td><td align="right" style="font-weight:700;color:{'#dc2626' if (em['total_bounced']+em['total_failed']) else '#16a34a'};">{em['total_bounced']} / {em['total_failed']}</td></tr>
-                        <tr><td style="padding:4px 0;">Transactional Sent / Delivered</td><td align="right" style="font-weight:700;">{em['transactional']['sent']} / {em['transactional']['delivered']}</td></tr>
-                        <tr><td style="padding:4px 0;">Marketing Sent / Delivered</td><td align="right" style="font-weight:700;">{em['marketing']['sent']} / {em['marketing']['delivered']}</td></tr>
-                        <tr><td style="padding:4px 0;border-top:1px solid #e2e8f0;padding-top:6px;">Marketing Measured Opens*</td><td align="right" style="font-weight:700;border-top:1px solid #e2e8f0;padding-top:6px;">{em['marketing']['measured_opens']} ({em['marketing']['measured_open_rate_pct']}%)</td></tr>
-                        <tr><td style="padding:4px 0;">Marketing Measured Clicks</td><td align="right" style="font-weight:700;">{em['marketing']['measured_clicks']} ({em['marketing']['measured_click_rate_pct']}%)</td></tr>
-                      </table>
-                      <div style="font-size:10px;color:#64748b;margin-top:6px;">*Measured Opens exclude detected email privacy proxies &amp; scanners.</div>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Messaging Statistics -->
-          {_section_header("Messaging Activity (Metadata Only)", "Strictly zero private message content — buyer &amp; seller communication velocity")}
-          <tr>
-            <td style="padding:0 28px;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
-                <tr>
-                  <td width="25%" align="center" style="padding:12px 8px;border-right:1px solid #e2e8f0;">
-                    <div style="font-size:18px;font-weight:800;color:#0f172a;">{msg['messages_sent']:,}</div>
-                    <div style="font-size:11px;color:#64748b;">Messages Sent</div>
-                  </td>
-                  <td width="25%" align="center" style="padding:12px 8px;border-right:1px solid #e2e8f0;">
-                    <div style="font-size:18px;font-weight:800;color:#0f172a;">{msg['conversations_started']:,}</div>
-                    <div style="font-size:11px;color:#64748b;">New Conversations</div>
-                  </td>
-                  <td width="25%" align="center" style="padding:12px 8px;border-right:1px solid #e2e8f0;">
-                    <div style="font-size:18px;font-weight:800;color:#0f172a;">{msg['buyer_to_seller']:,} / {msg['seller_to_buyer']:,}</div>
-                    <div style="font-size:11px;color:#64748b;">Buyer / Seller</div>
-                  </td>
-                  <td width="25%" align="center" style="padding:12px 8px;">
-                    <div style="font-size:18px;font-weight:800;color:#0f172a;">{msg['avg_response_minutes']}m</div>
-                    <div style="font-size:11px;color:#64748b;">Avg Reply Time</div>
+                  <td width="50%" valign="top" class="stack-col" style="padding:6px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;">
+                      <tr>
+                        <td style="padding:16px;">
+                          <div class="ink-strong" style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:10px;">Email Delivery (Resend + SMTP)</div>
+                          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;color:#334155;font-variant-numeric:tabular-nums;">
+                            <tr><td style="padding:5px 0;">Sent / Delivered</td><td align="right" style="font-weight:700;color:#0f172a;">{em['total_sent']} / {em['total_delivered']} ({em['delivery_rate_pct']}%)</td></tr>
+                            <tr><td style="padding:5px 0;">Bounced / Failed</td><td align="right" style="font-weight:700;color:{'#b91c1c' if (em['total_bounced']+em['total_failed']) else '#15803d'};">{em['total_bounced']} / {em['total_failed']}</td></tr>
+                            <tr><td style="padding:5px 0;">Transactional Sent / Deliv.</td><td align="right" style="font-weight:700;color:#0f172a;">{em['transactional']['sent']} / {em['transactional']['delivered']}</td></tr>
+                            <tr><td style="padding:5px 0;">Marketing Sent / Deliv.</td><td align="right" style="font-weight:700;color:#0f172a;">{em['marketing']['sent']} / {em['marketing']['delivered']}</td></tr>
+                            <tr><td style="padding:7px 0 5px 0;border-top:1px solid #e2e8f0;">Marketing Measured Opens*</td><td align="right" style="font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;padding-top:7px;">{em['marketing']['measured_opens']} ({em['marketing']['measured_open_rate_pct']}%)</td></tr>
+                            <tr><td style="padding:5px 0;">Marketing Measured Clicks</td><td align="right" style="font-weight:700;color:#0f172a;">{em['marketing']['measured_clicks']} ({em['marketing']['measured_click_rate_pct']}%)</td></tr>
+                          </table>
+                          <div class="muted-text" style="font-size:11px;color:#475569;margin-top:8px;line-height:1.4;">*Measured Opens exclude detected email privacy proxies and link scanners.</div>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
 
-          <!-- Technical Health & Outstanding Alerts -->
-          {_section_header("Infrastructure Health &amp; Critical Alerts", "Live platform health checks and 24h incident ledger")}
+          <!-- Messaging Statistics (2×2 Spacious Summary) -->
+          {_section_header("Messaging Activity", "Metadata only — zero private message content ever inspected")}
           <tr>
-            <td style="padding:0 28px;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:12px;">
+            <td class="inner-pad" style="padding:0 28px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;">
                 <tr>
-                  <td style="padding:12px 14px;font-size:12px;color:#334155;">
-                    <strong>PostgreSQL:</strong> {_status_pill(infra['database_ok'], db_conn_label, 'Degraded')}
-                    &nbsp;&nbsp;
-                    <strong>Redis:</strong> {_status_pill(infra['redis_ok'], redis_label, 'Disconnected')}
-                    &nbsp;&nbsp;
-                    <strong>API:</strong> {_status_pill(infra['api_up'], 'Online', 'Down', api_err_text)}
-                    &nbsp;&nbsp;
-                    <strong>Frontend Errors:</strong> <strong style="color:{'#dc2626' if infra['frontend_errors'] > 0 else '#16a34a'};">{infra['frontend_errors']}</strong>
+                  <td width="50%" style="padding:14px 18px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;">Messages Sent</div>
+                    <div class="ink-strong" style="font-size:22px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">{msg['messages_sent']:,}</div>
+                  </td>
+                  <td width="50%" style="padding:14px 18px;border-bottom:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;">New Conversations</div>
+                    <div class="ink-strong" style="font-size:22px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">{msg['conversations_started']:,}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="50%" style="padding:14px 18px;border-right:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;">Buyer vs. Seller Messages</div>
+                    <div class="ink-strong" style="font-size:22px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">{msg['buyer_to_seller']:,} / {msg['seller_to_buyer']:,}</div>
+                  </td>
+                  <td width="50%" style="padding:14px 18px;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;">Average Seller Reply Time</div>
+                    <div class="ink-strong" style="font-size:22px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">{msg['avg_response_minutes']} min</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Technical Health & Critical Alerts (Clean 2×2 Status Grid) -->
+          {_section_header("Infrastructure Health & Critical Alerts", "Live system health checks and 24-hour incident log")}
+          <tr>
+            <td class="inner-pad" style="padding:0 28px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" class="card-surface" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:14px;">
+                <tr>
+                  <td width="50%" style="padding:12px 16px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">PostgreSQL Database</div>
+                    {_status_pill(infra['database_ok'], db_conn_label, 'Degraded')}
+                  </td>
+                  <td width="50%" style="padding:12px 16px;border-bottom:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Redis Cache &amp; Broker</div>
+                    {_status_pill(infra['redis_ok'], redis_label, 'Disconnected')}
+                  </td>
+                </tr>
+                <tr>
+                  <td width="50%" style="padding:12px 16px;border-right:1px solid #e2e8f0;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Backend API</div>
+                    {_status_pill(infra['api_up'], 'Online', 'Down', api_err_text)}
+                  </td>
+                  <td width="50%" style="padding:12px 16px;">
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;margin-bottom:6px;">Frontend Errors</div>
+                    {fe_err_pill}
                   </td>
                 </tr>
               </table>
@@ -1795,9 +1981,9 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
           </tr>
 
           <!-- Actionable Recommendations -->
-          {_section_header("Actionable Recommendations", "Automated insights grounded in this period's production telemetry")}
+          {_section_header("Actionable Recommendations", "Prioritized next steps grounded strictly in this period's telemetry")}
           <tr>
-            <td style="padding:0 28px;">
+            <td class="inner-pad" style="padding:0 28px;">
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 {rec_rows}
               </table>
@@ -1806,22 +1992,22 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
 
           <!-- Grafana CTA -->
           <tr>
-            <td align="center" style="padding:20px 28px 26px 28px;">
-              <a href="{escape(g_url)}" style="display:inline-block;background:#ea580c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;padding:14px 28px;border-radius:10px;letter-spacing:0.2px;">
+            <td align="center" class="inner-pad" style="padding:22px 28px 28px 28px;">
+              <a href="{escape(g_url)}" class="cta-btn" style="display:inline-block;background:#c2410c;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 28px;border-radius:10px;line-height:1.2;">
                 Open Live Grafana Dashboards &rarr;
               </a>
-              <div style="font-size:12px;color:#64748b;margin-top:12px;line-height:20px;">
-                Direct Monitoring Hub: <a href="{escape(g_url)}" style="color:#ea580c;font-weight:600;text-decoration:none;">{escape(g_url)}</a>
+              <div class="muted-text" style="font-size:13px;color:#475569;margin-top:12px;line-height:1.5;">
+                Monitoring Portal: <a href="{escape(g_url)}" style="color:#c2410c;font-weight:600;text-decoration:underline;">{escape(g_url)}</a>
               </div>
             </td>
           </tr>
 
-          <!-- Footer -->
+          <!-- Clean Compliance Footer -->
           <tr>
-            <td style="background:#0f172a;padding:18px 28px;text-align:center;">
-              <div style="font-size:11px;color:#94a3b8;line-height:17px;">
-                Suqafuran Automated Intelligence Engine &bull; Scheduled in Africa/Nairobi (EAT) &bull; Delivered via Resend with SMTP Fallback<br />
-                Security Notice: This report contains operational analytics metadata only. OTP values, passwords, reset tokens, and private message contents are never included.
+            <td class="subtle-surface inner-pad" style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;">
+              <div class="muted-text" style="font-size:12px;color:#475569;line-height:1.6;">
+                <strong class="ink-strong" style="color:#0f172a;">Suqafuran Automated Intelligence</strong> &bull; Scheduled in Africa/Nairobi (EAT) &bull; Delivered via Resend with SMTP Fallback<br />
+                Contains operational analytics metadata only. OTP codes, passwords, reset tokens, and private message contents are never included.
               </div>
             </td>
           </tr>

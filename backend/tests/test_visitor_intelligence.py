@@ -1502,6 +1502,10 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
             self.assertIn("tesla powerwall kenya", html.lower())
             self.assertIn("https://monitor.suqafuran.com", html)
             self.assertIn("Measured Opens", html)
+            # Regression: never double-escape HTML entities (&amp;amp;) and include semantic headers/color-scheme
+            self.assertNotIn("&amp;amp;", html)
+            self.assertIn('scope="col"', html)
+            self.assertIn("color-scheme", html)
 
             # Test retry on transient failure + CC pass-through + duplicate scheduled prevention
             call_log = []
