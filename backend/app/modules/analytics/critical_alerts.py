@@ -122,9 +122,18 @@ def render_critical_alert_html(
           </tr>
           <tr>
             <td style="padding:24px 28px 18px 28px;border-bottom:1px solid #e2e8f0;">
-              <span style="display:inline-block;padding:4px 11px;border-radius:999px;background:{pill_bg};color:{pill_fg};border:1px solid {pill_border};font-size:12px;font-weight:700;line-height:1.2;">{sev_icon} {escape(sev_label)}</span>
-              <span style="font-size:13px;color:#475569;margin-left:10px;font-weight:600;">{escape(alert_type.replace('_', ' ').title())}</span>
-              <h1 style="margin:14px 0 6px 0;font-size:22px;font-weight:800;line-height:1.3;color:#0f172a;letter-spacing:-0.02em;">{escape(title)}</h1>
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:14px;">
+                <tr>
+                  <td valign="middle">
+                    <img src="https://suqafuran.com/icon1.png" alt="Suqafuran" width="103" height="32" style="display:block;height:32px;width:auto;max-width:120px;border:0;" />
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block;padding:4px 11px;border-radius:999px;background:{pill_bg};color:{pill_fg};border:1px solid {pill_border};font-size:12px;font-weight:700;line-height:1.2;">{sev_icon} {escape(sev_label)}</span>
+                  </td>
+                </tr>
+              </table>
+              <div style="font-size:12px;color:#475569;font-weight:600;">{escape(alert_type.replace('_', ' ').title())}</div>
+              <h1 style="margin:6px 0 6px 0;font-size:22px;font-weight:800;line-height:1.3;color:#0f172a;letter-spacing:-0.02em;">{escape(title)}</h1>
               <div style="font-size:13px;color:#475569;">Detected at <strong style="color:#0f172a;">{escape(ts_eat)}</strong></div>
             </td>
           </tr>

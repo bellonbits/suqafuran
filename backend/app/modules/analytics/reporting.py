@@ -1746,17 +1746,8 @@ def render_intelligence_report_html(report: Dict[str, Any]) -> Tuple[str, str]:
               <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td valign="middle">
-                    <table cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td valign="middle" style="padding-right:10px;">
-                          <img src="https://suqafuran.com/icon1.png" alt="Suqafuran logo" width="32" height="32" style="display:block;border-radius:8px;border:1px solid #e2e8f0;" />
-                        </td>
-                        <td valign="middle">
-                          <div class="ink-strong" style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:-0.01em;line-height:1.2;">Suqafuran Intelligence</div>
-                          <div class="muted-text" style="font-size:12px;color:#475569;line-height:1.3;">Automated Operations Digest</div>
-                        </td>
-                      </tr>
-                    </table>
+                    <img src="https://suqafuran.com/icon1.png" alt="Suqafuran" width="115" height="36" style="display:block;height:36px;width:auto;max-width:130px;border:0;" />
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#475569;margin-top:4px;line-height:1.3;">Intelligence &bull; Automated Operations Digest</div>
                   </td>
                   <td align="right" valign="middle">
                     <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:{pill_bg};color:{pill_fg};border:1px solid {pill_border};font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;">{escape(edition_label)}</span>
