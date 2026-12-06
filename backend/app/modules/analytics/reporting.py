@@ -93,7 +93,18 @@ def _default_cc() -> List[str]:
 
 
 def ensure_default_schedules(db: Session) -> List[AnalyticsReportSchedule]:
-    """Idempotently ensure morning (07:00 EAT), midday (12:00 EAT), and evening (17:00 EAT) exist."""
+    """Idempotently ensure report/alert tables & morning/midday/evening EAT schedules exist."""
+    bind = db.get_bind()
+    if bind is not None:
+        AnalyticsReportSchedule.metadata.create_all(
+            bind,
+            tables=[
+                AnalyticsReportSchedule.__table__,
+                AnalyticsReportHistory.__table__,
+                AnalyticsCriticalAlertLog.__table__,
+            ],
+            checkfirst=True,
+        )
     existing = {
         row.report_type: row
         for row in db.exec(select(AnalyticsReportSchedule)).all()
