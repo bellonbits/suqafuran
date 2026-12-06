@@ -20,19 +20,20 @@ interface OrderReceiptBubbleProps {
 }
 
 export const OrderReceiptBubble: React.FC<OrderReceiptBubbleProps> = ({ content, isMe, listingId }) => {
+  const safeContent = typeof content === 'string' ? content : String(content ?? '');
   const [fetchedImage, setFetchedImage] = useState<string | null>(null);
   const [fetchedTitle, setFetchedTitle] = useState<string | null>(null);
   const [fetchedPrice, setFetchedPrice] = useState<string | null>(null);
 
   const parsed = useMemo(() => {
     // 1. Extract embedded product image tag [PRODUCT_IMAGE]: url or [IMAGE]: url (with or without newline)
-    const imgMatch = content.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i) ||
-                     content.match(/\[PRODUCT_IMAGE\]:\s*([^\n\r]+)/i) ||
-                     content.match(/\[IMAGE\]:\s*([^\n\r]+)/i);
+    const imgMatch = safeContent.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i) ||
+                     safeContent.match(/\[PRODUCT_IMAGE\]:\s*([^\n\r]+)/i) ||
+                     safeContent.match(/\[IMAGE\]:\s*([^\n\r]+)/i);
     const rawImage = imgMatch ? imgMatch[1].trim() : '';
 
     // 2. Clean content to remove system tags and accidental duplicate URLs for display
-    const cleanContent = content
+    const cleanContent = safeContent
       .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*https?:\/\/[^\s"'<>]+/gi, '')
       .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?/gi, '')
       .replace(/\[PRODUCT_IMAGE\]:\s*[^\n\r]+/gi, '')
@@ -106,7 +107,7 @@ export const OrderReceiptBubble: React.FC<OrderReceiptBubbleProps> = ({ content,
       items,
       displayMessage,
     };
-  }, [content]);
+  }, [safeContent]);
 
   // Load listing image, title, and price in background if not already embedded
   useEffect(() => {

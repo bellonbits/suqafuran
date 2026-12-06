@@ -28,25 +28,26 @@ interface Message {
   timestamp?: string;
 }
 
-function parseMessageContent(raw: string): { imageUrl?: string; cleanText: string } {
-  if (!raw) return { cleanText: '' };
+function parseMessageContent(raw?: string | null): { imageUrl?: string; cleanText: string } {
+  const safeRaw = typeof raw === 'string' ? raw : String(raw ?? '');
+  if (!safeRaw) return { cleanText: '' };
 
   let imageUrl: string | undefined;
 
   // 1. Match [PRODUCT_IMAGE]: or [IMAGE]: with optional newlines, then URL
-  const tagMatch = raw.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i);
+  const tagMatch = safeRaw.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i);
   if (tagMatch) {
     imageUrl = tagMatch[1].trim();
   } else {
     // 2. Match standalone Cloudinary or image URL
-    const urlMatch = raw.match(/(https?:\/\/[^\s"'<>]*(?:cloudinary\.com[^\s"'<>]*|\.(?:png|jpe?g|webp|gif)(?:\?[^\s"'<>]*)?))/i);
+    const urlMatch = safeRaw.match(/(https?:\/\/[^\s"'<>]*(?:cloudinary\.com[^\s"'<>]*|\.(?:png|jpe?g|webp|gif)(?:\?[^\s"'<>]*)?))/i);
     if (urlMatch) {
       imageUrl = urlMatch[1].trim();
     }
   }
 
   // 3. Remove [PRODUCT_IMAGE] tags and the image URL from visible text
-  let cleanText = raw
+  let cleanText = safeRaw
     .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*https?:\/\/[^\s"'<>]+/gi, '')
     .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?/gi, '');
 
@@ -426,8 +427,10 @@ export default function MessagesPage() {
                   </div>
                 ) : (
                   messages.map((msg) => {
+                    if (!msg) return null;
+                    const safeContent = typeof msg.content === 'string' ? msg.content : String(msg.content ?? '');
                     const isFromCustomer = msg.sender_id === selectedConversation.other_user_id;
-                    const { imageUrl, cleanText } = parseMessageContent(msg.content);
+                    const { imageUrl, cleanText } = parseMessageContent(safeContent);
                     const msgReactions = reactionsMap[msg.id];
                     const reactionSummary = msgReactions?.summary || {};
                     const userReacts = msgReactions?.userReactions || {};

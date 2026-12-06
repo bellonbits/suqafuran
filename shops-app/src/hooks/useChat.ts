@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ChatMessage } from '@/types';
 import { API_BASE_URL } from '@/services/api';
+import { useRealtimeStore } from '@/store/useRealtime';
 
 export type { ChatMessage };
 
@@ -31,39 +32,65 @@ export function useChat(token: string): UseChatReturn {
   const [userStatus, setUserStatus] = useState<ChatUser | null>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const recordingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const messageCallbackRef = useRef<((message: ChatMessage) => void) | null>(null);
   const reactionCallbackRef = useRef<((data: any) => void) | null>(null);
   const presencePollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const subscribedUserIdRef = useRef<number | null>(null);
+  const lastRealtimeEvent = useRealtimeStore((s) => s.lastEvent);
+  const realtimeConnected = useRealtimeStore((s) => s.isConnected);
 
   const getWsUrl = useCallback(() => {
     const wsBase = API_BASE_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
     return `${wsBase}/ws/chat?token=${encodeURIComponent(token)}`;
   }, [token]);
 
-  // Connect to WebSocket
+  // Connect to WebSocket with keepalive pings; degrade silently if blocked
   useEffect(() => {
     if (!token) return;
 
     const wsUrl = getWsUrl();
 
     try {
-      wsRef.current = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
 
-      wsRef.current.onopen = () => {
+      ws.onopen = () => {
         setIsConnected(true);
+        if (subscribedUserIdRef.current && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event_type: 'subscribe', other_user_id: subscribedUserIdRef.current }));
+        }
+        if (pingTimerRef.current) clearInterval(pingTimerRef.current);
+        pingTimerRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ event_type: 'ping' }));
+            } catch {
+              // ignore
+            }
+          }
+        }, 30000);
       };
 
-      wsRef.current.onmessage = (event) => {
+      ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
+          if (!data) return;
+
+          if (data.event_type === 'ping') {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ event_type: 'pong' }));
+            }
+            return;
+          }
 
           if (data.event_type === 'new_message') {
+            const rawContent = data.content ?? '';
             const message: ChatMessage = {
               id: data.id || Date.now(),
               sender_id: data.sender_id,
               receiver_id: data.receiver_id,
-              content: data.content,
+              content: typeof rawContent === 'string' ? rawContent : String(rawContent ?? ''),
               listing_id: data.listing_id,
               timestamp: data.timestamp || new Date().toISOString(),
               created_at: data.timestamp || new Date().toISOString(),
@@ -135,17 +162,23 @@ export function useChat(token: string): UseChatReturn {
         }
       };
 
-      wsRef.current.onerror = () => {
+      ws.onerror = () => {
         setIsConnected(false);
       };
 
-      wsRef.current.onclose = () => {
+      ws.onclose = () => {
         setIsConnected(false);
+        if (pingTimerRef.current) {
+          clearInterval(pingTimerRef.current);
+          pingTimerRef.current = null;
+        }
       };
 
       return () => {
-        if (wsRef.current) {
-          wsRef.current.close();
+        ws.close();
+        if (pingTimerRef.current) {
+          clearInterval(pingTimerRef.current);
+          pingTimerRef.current = null;
         }
         if (typingTimeoutRef.current) {
           clearTimeout(typingTimeoutRef.current);
@@ -162,6 +195,26 @@ export function useChat(token: string): UseChatReturn {
       setIsConnected(false);
     }
   }, [token, getWsUrl]);
+
+  // Forward real-time message events arriving over Notification SSE/WS when direct chat WS is offline
+  useEffect(() => {
+    if (!lastRealtimeEvent || lastRealtimeEvent.type !== 'message') return;
+    const payload = lastRealtimeEvent.payload || {};
+    const senderId = Number(payload.sender_id);
+    if (!senderId || !messageCallbackRef.current) return;
+    const rawContent = payload.content ?? payload.message ?? '';
+    const msgIdRaw = String(payload.id || '').replace(/^msg_/, '');
+    const parsedId = Number(msgIdRaw);
+    messageCallbackRef.current({
+      id: Number.isFinite(parsedId) && parsedId > 0 ? parsedId : Date.now(),
+      sender_id: senderId,
+      receiver_id: Number(payload.receiver_id || 0),
+      content: typeof rawContent === 'string' ? rawContent : String(rawContent ?? ''),
+      listing_id: payload.listing_id ? Number(payload.listing_id) : undefined,
+      timestamp: lastRealtimeEvent.timestamp || new Date().toISOString(),
+      created_at: lastRealtimeEvent.timestamp || new Date().toISOString(),
+    });
+  }, [lastRealtimeEvent]);
 
   const checkPresence = useCallback(async (userId: number) => {
     if (!token || !userId) return;
@@ -297,7 +350,7 @@ export function useChat(token: string): UseChatReturn {
   }, []);
 
   return {
-    isConnected,
+    isConnected: isConnected || realtimeConnected,
     userStatus,
     sendMessage,
     setTyping,

@@ -1,6 +1,7 @@
 """
 WebSocket endpoint for real-time chat (messages, typing indicators, presence).
 """
+import asyncio
 import uuid
 import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
@@ -62,8 +63,28 @@ async def websocket_chat_endpoint(
 
     try:
         while True:
-            data = await websocket.receive_json()
-            event_type = data.get("event_type")
+            try:
+                # 45s timeout stays safely under Cloudflare's 100s idle WebSocket timeout
+                data = await asyncio.wait_for(websocket.receive_json(), timeout=45.0)
+            except asyncio.TimeoutError:
+                try:
+                    await websocket.send_json({
+                        "event_type": "ping",
+                        "timestamp": datetime.utcnow().isoformat() + "Z",
+                    })
+                except Exception:
+                    break
+                continue
+
+            event_type = data.get("event_type") if isinstance(data, dict) else None
+            if event_type == "ping":
+                await websocket.send_json({
+                    "event_type": "pong",
+                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                })
+                continue
+            elif event_type == "pong":
+                continue
 
             if event_type == "subscribe":
                 # Subscribe to conversation with another user

@@ -48,25 +48,35 @@ interface Conversation {
     is_online?: boolean;
 }
 
-function parseMessageContent(raw: string): { imageUrl?: string; cleanText: string } {
-    if (!raw) return { cleanText: '' };
+function normalizeMessage(raw: any): ChatMessage | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const rawContent = raw.content ?? raw.message ?? '';
+    return {
+        ...raw,
+        content: typeof rawContent === 'string' ? rawContent : String(rawContent ?? ''),
+    };
+}
+
+function parseMessageContent(raw?: string | null): { imageUrl?: string; cleanText: string } {
+    const safeRaw = typeof raw === 'string' ? raw : String(raw ?? '');
+    if (!safeRaw) return { cleanText: '' };
 
     let imageUrl: string | undefined;
 
     // 1. Match [PRODUCT_IMAGE]: or [IMAGE]: with optional newlines, then URL
-    const tagMatch = raw.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i);
+    const tagMatch = safeRaw.match(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*(https?:\/\/[^\s"'<>]+)/i);
     if (tagMatch) {
         imageUrl = tagMatch[1].trim();
     } else {
         // 2. Match standalone Cloudinary or image URL
-        const urlMatch = raw.match(/(https?:\/\/[^\s"'<>]*(?:cloudinary\.com[^\s"'<>]*|\.(?:png|jpe?g|webp|gif)(?:\?[^\s"'<>]*)?))/i);
+        const urlMatch = safeRaw.match(/(https?:\/\/[^\s"'<>]*(?:cloudinary\.com[^\s"'<>]*|\.(?:png|jpe?g|webp|gif)(?:\?[^\s"'<>]*)?))/i);
         if (urlMatch) {
             imageUrl = urlMatch[1].trim();
         }
     }
 
     // 3. Remove [PRODUCT_IMAGE] tags and the image URL from visible text
-    let cleanText = raw
+    let cleanText = safeRaw
         .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?\s*https?:\/\/[^\s"'<>]+/gi, '')
         .replace(/\[(?:PRODUCT_IMAGE|IMAGE)\]:?/gi, '');
 
@@ -398,6 +408,7 @@ function MessagesPageContent() {
     useEffect(() => {
         if (!targetUserId) return;
         const targetIdNum = Number(targetUserId);
+        if (!Number.isFinite(targetIdNum) || targetIdNum <= 0) return;
         setSelectedUserId(targetIdNum);
 
         // Always create/fetch stub for target user, even if conversations is empty
@@ -456,7 +467,10 @@ function MessagesPageContent() {
                 setIsLoading(true);
                 setHasLoadedMessages(false);
                 const response = await api.get(`/messages/${selectedUserId}`);
-                const loaded: ChatMessage[] = response.data || [];
+                const rawList = Array.isArray(response.data) ? response.data : [];
+                const loaded: ChatMessage[] = rawList
+                    .map(normalizeMessage)
+                    .filter((m): m is ChatMessage => m !== null);
                 setMessages(loaded);
 
                 // Fetch reactions for messages
@@ -507,6 +521,25 @@ function MessagesPageContent() {
         });
     }, [selectedUserId]);
 
+    // Lightweight fallback poll when WebSocket is unavailable (e.g. proxy/Cloudflare blocks WS)
+    useEffect(() => {
+        if (!selectedUserId || isConnected) return;
+        const pollTimer = setInterval(async () => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            try {
+                const response = await api.get(`/messages/${selectedUserId}`);
+                const rawList = Array.isArray(response.data) ? response.data : [];
+                const loaded: ChatMessage[] = rawList
+                    .map(normalizeMessage)
+                    .filter((m): m is ChatMessage => m !== null);
+                setMessages((prev) => (loaded.length >= prev.length ? loaded : prev));
+            } catch {
+                // Silent background poll
+            }
+        }, 5000);
+        return () => clearInterval(pollTimer);
+    }, [selectedUserId, isConnected]);
+
     // Pre-fill a real opening line ONLY for a brand-new, product-initiated
     // conversation -- once messages have actually loaded (so this never
     // fires while a conversation with history is still loading or has existing messages).
@@ -547,13 +580,15 @@ function MessagesPageContent() {
     // selectedUserId changes so the closure always compares against the
     // conversation that's actually open right now.
     useEffect(() => {
-        onMessage((message) => {
+        onMessage((incoming) => {
+            const message = normalizeMessage(incoming);
+            if (!message) return;
             if (selectedUserId && (message.sender_id === selectedUserId || message.receiver_id === selectedUserId)) {
                 setMessages((prev) => {
                     const exists = prev.some((m) =>
                         (m.id && message.id && m.id === message.id) ||
                         (m.sender_id === message.sender_id &&
-                         m.content === message.content &&
+                         (m.content || '') === message.content &&
                          Math.abs(parseServerDate(m.timestamp || m.created_at).getTime() - parseServerDate(message.timestamp || message.created_at).getTime()) < 3000)
                     );
                     return exists ? prev : [...prev, message];
@@ -615,7 +650,8 @@ function MessagesPageContent() {
                 ...(activeListingId ? { listing_id: Number(activeListingId) } : {}),
             });
 
-            const newMsg: ChatMessage = sendResponse?.data || {
+            const rawCreated = sendResponse?.data && typeof sendResponse.data === 'object' ? sendResponse.data : null;
+            const newMsg: ChatMessage = normalizeMessage(rawCreated) || {
                 id: Date.now(),
                 sender_id: currentUser?.id || 0,
                 receiver_id: selectedUserId,
@@ -1246,24 +1282,27 @@ function MessagesPageContent() {
                                 ) : messages.length === 0 ? (
                                     <div className="text-center py-8 text-xs text-gray-400 font-medium">No messages yet. Say hello to start the chat!</div>
                                 ) : (
-                                    messages.map((msg) => {
+                                    messages.map((msg, msgIdx) => {
+                                        if (!msg) return null;
+                                        const msgContent = typeof msg.content === 'string' ? msg.content : String(msg.content ?? '');
                                         const isMe = msg.sender_id !== selectedUserId;
+                                        const lowerContent = msgContent.toLowerCase();
                                         const isOrderInquiry = 
-                                            msg.content.includes('[PRODUCT_IMAGE]:') ||
-                                            msg.content.toLowerCase().includes('order inquiry') || 
-                                            msg.content.toLowerCase().includes('inquiry:') || 
-                                            msg.content.includes("I'd like to buy:") || 
-                                            msg.content.includes('#ORD-') || 
-                                            msg.content.includes('🛍️') ||
-                                            msg.content.startsWith('📦');
-                                        const isImage = !isOrderInquiry && (msg.content.startsWith('[IMAGE]:') || msg.content.includes('[IMAGE]:'));
-                                        const isVoice = msg.content.startsWith('[VOICE');
-                                        const fraudAlert = !isMe ? detectFraudRisk(msg.content) : { isSuspicious: false };
+                                            msgContent.includes('[PRODUCT_IMAGE]:') ||
+                                            lowerContent.includes('order inquiry') || 
+                                            lowerContent.includes('inquiry:') || 
+                                            msgContent.includes("I'd like to buy:") || 
+                                            msgContent.includes('#ORD-') || 
+                                            msgContent.includes('🛍️') ||
+                                            msgContent.startsWith('📦');
+                                        const isImage = !isOrderInquiry && (msgContent.startsWith('[IMAGE]:') || msgContent.includes('[IMAGE]:'));
+                                        const isVoice = msgContent.startsWith('[VOICE');
+                                        const fraudAlert = !isMe ? detectFraudRisk(msgContent) : { isSuspicious: false };
 
                                         let imageUrl = '';
                                         let imageCaption = '';
                                         if (isImage) {
-                                            const parts = msg.content.replace(/^\[IMAGE\]:\s*/, '').split('\n');
+                                            const parts = msgContent.replace(/^\[IMAGE\]:\s*/, '').split('\n');
                                             imageUrl = parts[0]?.trim() || '';
                                             imageCaption = parts.slice(1).join('\n').trim();
                                         }
@@ -1271,7 +1310,7 @@ function MessagesPageContent() {
                                         let voiceUrl = '';
                                         let voiceDuration = '0:05';
                                         if (isVoice) {
-                                            const match = msg.content.match(/^\[VOICE(?:\|([^\]]+))?\]:(.*)$/s);
+                                            const match = msgContent.match(/^\[VOICE(?:\|([^\]]+))?\]:(.*)$/s);
                                             if (match) {
                                                 voiceDuration = match[1] || '0:05';
                                                 voiceUrl = match[2]?.trim() || '';
@@ -1285,7 +1324,7 @@ function MessagesPageContent() {
 
                                         return (
                                             <div
-                                                key={msg.id}
+                                                key={msg.id || `msg-${msgIdx}`}
                                                 className={`group/msg relative flex items-end gap-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}
                                             >
                                                 {!isMe && (
@@ -1348,7 +1387,7 @@ function MessagesPageContent() {
 
                                                 <div className={`max-w-[88%] sm:max-w-[72%] space-y-1`}>
                                                     {isOrderInquiry ? (
-                                                        <OrderReceiptBubble content={msg.content} isMe={isMe} listingId={msg.listing_id} />
+                                                        <OrderReceiptBubble content={msgContent} isMe={isMe} listingId={msg.listing_id} />
                                                     ) : isImage && imageUrl ? (
                                                         <div className={`rounded-2xl p-2 border overflow-hidden backdrop-blur-xl transition-all ${
                                                             isMe 
@@ -1389,7 +1428,7 @@ function MessagesPageContent() {
                                                             </div>
                                                         </div>
                                                     ) : (() => {
-                                                        const { imageUrl: fallbackImg, cleanText } = parseMessageContent(msg.content);
+                                                        const { imageUrl: fallbackImg, cleanText } = parseMessageContent(msgContent);
                                                         return (
                                                             <div className={`inline-block min-w-[76px] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed select-text backdrop-blur-xl transition-all relative ${
                                                                 isMe
@@ -1412,7 +1451,7 @@ function MessagesPageContent() {
                                                                         </div>
                                                                     </div>
                                                                 )}
-                                                                <span className="whitespace-pre-wrap break-words">{cleanText || (fallbackImg ? '' : msg.content)}</span>
+                                                                <span className="whitespace-pre-wrap break-words">{cleanText || (fallbackImg ? '' : msgContent)}</span>
                                                                 {/* Lawrence Maluki Base_Chat Bubble v3: In-bubble bottom-right timestamp & checkmarks */}
                                                                 <span className="float-right ml-2.5 mt-1 select-none inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-neutral-400 font-medium leading-none">
                                                                     <span>{formatMessageTime(msg.created_at || msg.timestamp)}</span>
