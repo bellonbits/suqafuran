@@ -130,5 +130,17 @@ celery_app.conf.update(
             "task": "app.tasks.analytics_tasks.refresh_live_visitor_metrics",
             "schedule": 60.0,  # Every minute
         },
+        # ── AUTOMATED EAT INTELLIGENCE EMAILS & CRITICAL ALERTS ──────────────────
+        # Evaluates Africa/Nairobi (EAT) schedules (07:00 Morning, 12:00 Midday, 17:00 Evening)
+        # against PostgreSQL config with strict once-per-day deduplication.
+        "dispatch-scheduled-intelligence-reports": {
+            "task": "app.tasks.analytics_tasks.dispatch_scheduled_intelligence_reports",
+            "schedule": 300.0,  # Every 5 minutes (timezone-aware EAT check)
+        },
+        # Immediate event-driven critical alert evaluation (API, OTP, Email, DB, Redis, Traffic)
+        "evaluate-critical-intelligence-alerts": {
+            "task": "app.tasks.analytics_tasks.evaluate_critical_intelligence_alerts",
+            "schedule": 120.0,  # Every 2 minutes
+        },
     },
 )

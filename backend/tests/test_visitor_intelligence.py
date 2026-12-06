@@ -40,12 +40,15 @@ from app.modules.analytics.geoip import (
 )
 from app.modules.analytics.identity import link_anonymous_session_to_user
 from app.modules.analytics.models import (
+    AnalyticsCriticalAlertLog,
     AnalyticsDailySummary,
     AnalyticsEmailEvent,
     AnalyticsEvent,
     AnalyticsIdentityLink,
     AnalyticsMessageEvent,
     AnalyticsOtpEvent,
+    AnalyticsReportHistory,
+    AnalyticsReportSchedule,
     AnalyticsSearchLog,
     AnalyticsSession,
 )
@@ -198,6 +201,9 @@ class _IsolatedAnalyticsTestCase(unittest.TestCase):
                 AnalyticsOtpEvent.__table__,
                 AnalyticsEmailEvent.__table__,
                 AnalyticsMessageEvent.__table__,
+                AnalyticsReportSchedule.__table__,
+                AnalyticsReportHistory.__table__,
+                AnalyticsCriticalAlertLog.__table__,
             ],
         )
         self.fake_redis = FakeRedis()
@@ -1272,6 +1278,370 @@ class TestExtendedIdentityCommsAndCityIntelligence(_IsolatedAnalyticsTestCase):
         msg_cities = {c["city"] for c in city_rep["messaging_by_city"]}
         self.assertIn("Kisumu", msg_cities)
         self.assertIn("Mombasa", msg_cities)
+
+
+# ─── 8. Automated Scheduled EAT Intelligence Reports & Critical Alerts ───────
+
+class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
+    def _seed_production_analytics(self, db: Session, base_utc: datetime):
+        user_buyer = User(
+            id=501,
+            email="fatuma@example.com",
+            full_name="Fatuma Mohamed",
+            hashed_password="x",
+            role="user",
+            is_active=True,
+            is_verified=True,
+            created_at=base_utc - timedelta(hours=1),
+        )
+        user_seller = User(
+            id=502,
+            email="hassan.shop@example.com",
+            full_name="Hassan Solar Hub",
+            hashed_password="x",
+            role="seller",
+            is_active=True,
+            is_verified=True,
+            is_verified_seller=True,
+            created_at=base_utc - timedelta(hours=1),
+        )
+        admin_user = User(
+            id=500,
+            email="admin@suqafuran.com",
+            full_name="Suqafuran Admin",
+            hashed_password="x",
+            role="admin",
+            is_active=True,
+            is_admin=True,
+        )
+        db.add_all([user_buyer, user_seller, admin_user])
+        db.commit()
+
+        db.add(
+            AnalyticsSession(
+                session_id="sess_rep_1",
+                anonymous_id="anon_rep_1",
+                user_id=501,
+                is_registered=True,
+                is_returning=False,
+                account_type="buyer",
+                current_activity="viewing_listing",
+                platform="web",
+                country="Kenya",
+                city="Nairobi",
+                page_views=6,
+                searches_count=2,
+                products_viewed_count=3,
+                started_at=base_utc - timedelta(hours=2),
+                last_seen_at=base_utc - timedelta(minutes=10),
+                duration_seconds=240,
+            )
+        )
+        db.add(
+            AnalyticsSession(
+                session_id="sess_rep_2",
+                anonymous_id="anon_rep_2",
+                user_id=None,
+                is_registered=False,
+                is_returning=True,
+                account_type="anonymous",
+                platform="android",
+                country="Kenya",
+                city="Mombasa",
+                page_views=3,
+                searches_count=1,
+                started_at=base_utc - timedelta(hours=1),
+                last_seen_at=base_utc - timedelta(minutes=5),
+                duration_seconds=90,
+            )
+        )
+        db.add(
+            AnalyticsSearchLog(
+                event_id="ev_srch_1",
+                session_id="sess_rep_1",
+                anonymous_id="anon_rep_1",
+                user_id=501,
+                platform="web",
+                query_raw="Samsung Galaxy S24",
+                query_normalized="samsung galaxy s24",
+                results_count=12,
+                is_zero_result=False,
+                clicked_result=True,
+                country="Kenya",
+                city="Nairobi",
+                searched_at=base_utc - timedelta(hours=1, minutes=30),
+            )
+        )
+        db.add(
+            AnalyticsSearchLog(
+                event_id="ev_srch_2",
+                session_id="sess_rep_2",
+                anonymous_id="anon_rep_2",
+                platform="android",
+                query_raw="Tesla Powerwall Kenya",
+                query_normalized="tesla powerwall kenya",
+                results_count=0,
+                is_zero_result=True,
+                country="Kenya",
+                city="Mombasa",
+                searched_at=base_utc - timedelta(minutes=45),
+            )
+        )
+        db.add(
+            AnalyticsOtpEvent(
+                event_id="ev_otp_1",
+                event_name="otp_requested",
+                purpose="registration",
+                channel="email",
+                provider="resend",
+                identifier_hash="hash_fatuma",
+                platform="web",
+                country="Kenya",
+                city="Nairobi",
+                delivery_status="requested",
+                occurred_at=base_utc - timedelta(hours=1),
+            )
+        )
+        db.add(
+            AnalyticsOtpEvent(
+                event_id="ev_otp_2",
+                event_name="otp_verification_succeeded",
+                purpose="registration",
+                channel="email",
+                provider="resend",
+                identifier_hash="hash_fatuma",
+                platform="web",
+                country="Kenya",
+                city="Nairobi",
+                delivery_status="verified",
+                latency_seconds=24.5,
+                occurred_at=base_utc - timedelta(minutes=59),
+            )
+        )
+        db.add(
+            AnalyticsEmailEvent(
+                event_id="ev_em_1",
+                email_scope="marketing",
+                email_category="marketing_campaign",
+                campaign_id="camp_ramadan_2026",
+                campaign_name="Ramadan Deals",
+                provider="resend",
+                event_type="sent",
+                occurred_at=base_utc - timedelta(hours=1),
+            )
+        )
+        db.add(
+            AnalyticsEmailEvent(
+                event_id="ev_em_2",
+                email_scope="marketing",
+                email_category="marketing_campaign",
+                campaign_id="camp_ramadan_2026",
+                campaign_name="Ramadan Deals",
+                provider="resend",
+                event_type="opened",
+                is_automated_scanner=False,
+                occurred_at=base_utc - timedelta(minutes=40),
+            )
+        )
+        db.add(
+            AnalyticsMessageEvent(
+                event_id="ev_msg_1",
+                event_name="message_sent",
+                message_id=1001,
+                conversation_id=301,
+                sender_user_id=501,
+                recipient_user_id=502,
+                sender_account_type="buyer",
+                recipient_account_type="seller",
+                delivery_status="sent",
+                platform="web",
+                sender_country="Kenya",
+                sender_city="Nairobi",
+                response_time_seconds=180.0,
+                occurred_at=base_utc - timedelta(minutes=30),
+            )
+        )
+        db.commit()
+        return admin_user, user_buyer
+
+    def test_eat_windows_html_rendering_deduplication_and_retries(self):
+        from app.modules.analytics import reporting as vi_rep
+
+        # 2026-12-06 12:10 EAT == 2026-12-06 09:10 UTC
+        midday_utc = datetime(2026, 12, 6, 9, 10, tzinfo=timezone.utc)
+        morning_utc = datetime(2026, 12, 6, 4, 5, tzinfo=timezone.utc)   # 07:05 EAT
+        evening_utc = datetime(2026, 12, 6, 14, 10, tzinfo=timezone.utc) # 17:10 EAT
+
+        w_morn = vi_rep.compute_report_window("morning", now_utc=morning_utc)
+        w_mid = vi_rep.compute_report_window("midday", now_utc=midday_utc)
+        w_eve = vi_rep.compute_report_window("evening", now_utc=evening_utc)
+
+        self.assertEqual(w_morn["timezone_name"], "Africa/Nairobi")
+        self.assertEqual(w_morn["report_date_eat"], "2026-12-06")
+        self.assertFalse(w_morn["is_partial_period"])
+        self.assertTrue(w_mid["is_partial_period"])
+        self.assertIn("07:00", w_mid["period_label"])
+        self.assertTrue(w_eve["is_partial_period"])
+
+        with Session(self.test_engine) as db:
+            self._seed_production_analytics(db, midday_utc)
+
+            # Render midday report HTML and verify real data + zero secrets + Grafana CTA
+            mid_data = vi_rep.collect_report_data(db, "midday", now_utc=midday_utc)
+            self.assertEqual(mid_data["visitors"]["unique_visitors"], 2)
+            self.assertEqual(mid_data["search"]["zero_result_searches"], 1)
+            self.assertEqual(mid_data["messaging"]["messages_sent"], 1)
+            self.assertEqual(mid_data["registered_visitors"][0]["full_name"], "Fatuma Mohamed")
+
+            subject, html = vi_rep.render_intelligence_report_html(mid_data)
+            self.assertIn("Midday Intelligence Report", subject)
+            self.assertIn("Incomplete Reporting Period", html)
+            self.assertIn("Fatuma Mohamed", html)
+            self.assertIn("tesla powerwall kenya", html.lower())
+            self.assertIn("https://monitor.suqafuran.com", html)
+            self.assertIn("Measured Opens", html)
+
+            # Test retry on transient failure + CC pass-through + duplicate scheduled prevention
+            call_log = []
+
+            def _flaky_dispatch(to_email, subject, html_content, preferred_provider="resend", unsub_url=None, cc=None):
+                call_log.append((to_email, cc, preferred_provider))
+                if len(call_log) == 1:
+                    return False, "Resend", "Temporary 503"
+                vi_rep.email_dispatcher.last_message_id = "re_msg_ok_123"
+                return True, "Resend", None
+
+            with patch.object(vi_rep.email_dispatcher, "dispatch", side_effect=_flaky_dispatch):
+                # Schedule dispatcher at 12:10 EAT triggers midday report once
+                first_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc)
+                self.assertEqual(len(first_runs), 1)
+                self.assertEqual(first_runs[0]["status"], "sent")
+                self.assertEqual(first_runs[0]["attempt_count"], 2)
+                self.assertEqual(first_runs[0]["recipients"], ["petergatitu61@gmail.com"])
+
+                # Second scheduled run same EAT day MUST skip duplicate
+                second_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc + timedelta(minutes=5))
+                self.assertEqual(len(second_runs), 1)
+                self.assertEqual(second_runs[0]["status"], "skipped_duplicate")
+
+    def test_critical_alerts_fire_immediately_with_cooldown_deduplication(self):
+        from app.modules.analytics import critical_alerts as vi_alerts
+
+        now_utc = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
+        with Session(self.test_engine) as db:
+            # Seed 6 OTP delivery failures in 15m + 5 failed OTP verifications for one account
+            for i in range(6):
+                db.add(
+                    AnalyticsOtpEvent(
+                        event_id=f"crit_otp_fail_{i}",
+                        event_name="otp_delivery_failed",
+                        purpose="registration",
+                        channel="email",
+                        provider="resend",
+                        identifier_hash="susp_hash_abc",
+                        delivery_status="failed",
+                        occurred_at=now_utc - timedelta(minutes=3),
+                    )
+                )
+            for i in range(5):
+                db.add(
+                    AnalyticsOtpEvent(
+                        event_id=f"crit_auth_susp_{i}",
+                        event_name="password_reset_failed",
+                        purpose="password_reset",
+                        channel="email",
+                        provider="resend",
+                        identifier_hash="susp_hash_abc",
+                        delivery_status="failed",
+                        occurred_at=now_utc - timedelta(minutes=5),
+                    )
+                )
+            db.commit()
+
+            sent_alerts = []
+
+            def _mock_dispatch(to_email, subject, html_content, preferred_provider="resend", unsub_url=None, cc=None):
+                sent_alerts.append((to_email, subject))
+                vi_alerts.email_dispatcher.last_message_id = "re_alert_1"
+                return True, "Resend", None
+
+            with patch.object(vi_alerts.email_dispatcher, "dispatch", side_effect=_mock_dispatch):
+                res1 = vi_alerts.evaluate_and_dispatch_critical_alerts(db, now_utc=now_utc, cooldown_minutes=30)
+                types_fired = {r["alert_type"] for r in res1 if r["status"] == "sent"}
+                self.assertIn("otp_delivery_failures", types_fired)
+                self.assertIn("suspicious_auth_activity", types_fired)
+                self.assertGreaterEqual(len(sent_alerts), 2)
+
+                # Re-running 5 minutes later MUST suppress duplicates via cooldown
+                prev_count = len(sent_alerts)
+                res2 = vi_alerts.evaluate_and_dispatch_critical_alerts(
+                    db, now_utc=now_utc + timedelta(minutes=5), cooldown_minutes=30
+                )
+                self.assertTrue(all(r["status"] == "suppressed_cooldown" for r in res2))
+                self.assertEqual(len(sent_alerts), prev_count)
+
+    def test_report_admin_apis_rbac_schedule_config_preview_and_send(self):
+        from app.modules.analytics import reporting as vi_rep
+
+        now_utc = datetime.now(timezone.utc)
+        with Session(self.test_engine) as db:
+            self._seed_production_analytics(db, now_utc)
+        admin = SimpleNamespace(id=500, is_active=True, is_admin=True)
+        buyer = SimpleNamespace(id=501, is_active=True, is_admin=False)
+
+        # Non-admin must receive 403 on all report/alert endpoints
+        buyer_client = TestClient(_build_test_app(self.test_engine, current_user_override=lambda: buyer))
+        self.assertEqual(buyer_client.get("/api/v1/analytics/reports/schedules").status_code, 403)
+        self.assertEqual(buyer_client.get("/api/v1/analytics/reports/history").status_code, 403)
+        self.assertEqual(buyer_client.get("/api/v1/analytics/reports/preview/morning").status_code, 403)
+        self.assertEqual(buyer_client.post("/api/v1/analytics/reports/send/morning").status_code, 403)
+        self.assertEqual(buyer_client.get("/api/v1/analytics/alerts/history").status_code, 403)
+
+        admin_client = TestClient(_build_test_app(self.test_engine, current_user_override=lambda: admin))
+        scheds = admin_client.get("/api/v1/analytics/reports/schedules").json()["schedules"]
+        self.assertEqual([s["report_type"] for s in scheds], ["morning", "midday", "evening"])
+        self.assertEqual([s["schedule_hour_eat"] for s in scheds], [7, 12, 17])
+        self.assertEqual(scheds[0]["recipients"], ["petergatitu61@gmail.com"])
+
+        # Update schedule recipients, CC, and enabled flag
+        upd = admin_client.put(
+            "/api/v1/analytics/reports/schedules/evening",
+            json={
+                "recipients": ["petergatitu61@gmail.com"],
+                "cc_recipients": ["ops@suqafuran.com"],
+                "enabled": True,
+                "schedule_hour_eat": 17,
+                "schedule_minute_eat": 15,
+            },
+        )
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.json()["cc_recipients"], ["ops@suqafuran.com"])
+        self.assertEqual(upd.json()["schedule_time_label"], "17:15 EAT")
+
+        # HTML Preview renders cleanly
+        prev = admin_client.get("/api/v1/analytics/reports/preview/evening")
+        self.assertEqual(prev.status_code, 200)
+        self.assertIn("Evening Intelligence Report", prev.text)
+        self.assertIn("https://monitor.suqafuran.com", prev.text)
+
+        # Manual send records history + passes CC
+        captured = []
+
+        def _ok_dispatch(to_email, subject, html_content, preferred_provider="resend", unsub_url=None, cc=None):
+            captured.append((to_email, cc))
+            vi_rep.email_dispatcher.last_message_id = "re_manual_99"
+            return True, "Resend", None
+
+        with patch.object(vi_rep.email_dispatcher, "dispatch", side_effect=_ok_dispatch):
+            send_res = admin_client.post("/api/v1/analytics/reports/send/evening")
+            self.assertEqual(send_res.status_code, 200)
+            self.assertEqual(send_res.json()["status"], "sent")
+            self.assertEqual(captured, [("petergatitu61@gmail.com", ["ops@suqafuran.com"])])
+
+        hist = admin_client.get("/api/v1/analytics/reports/history").json()["items"]
+        self.assertEqual(len(hist), 1)
+        self.assertEqual(hist[0]["status"], "sent")
+        self.assertEqual(hist[0]["provider_used"], "Resend")
 
 
 if __name__ == "__main__":

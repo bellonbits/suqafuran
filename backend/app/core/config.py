@@ -62,8 +62,12 @@ class Settings(BaseSettings):
     SPRING_BOOT_URL: str = "http://spring-backend:8080"
     INTERNAL_SERVICE_KEY: str = "suqafuran-internal-secure-key-2026"
     
-    # OBSERVABILITY
+    # OBSERVABILITY & AUTOMATED INTELLIGENCE REPORTS
     OTEL_EXPORTER_OTLP_ENDPOINT: Optional[str] = None # e.g., http://tempo:4317
+    PROMETHEUS_URL: str = "http://prometheus:9090"
+    GRAFANA_PUBLIC_URL: str = "https://monitor.suqafuran.com"
+    REPORT_DEFAULT_RECIPIENT: str = "petergatitu61@gmail.com"
+    REPORT_DEFAULT_CC: str = ""
     
     # DATABASE
     POSTGRES_SERVER: str = "localhost"

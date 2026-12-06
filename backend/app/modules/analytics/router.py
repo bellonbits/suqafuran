@@ -3,10 +3,13 @@
 import asyncio
 import json
 import logging
-from typing import Any, Optional
+from datetime import datetime, timezone
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
-from sqlmodel import Session
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+from sqlmodel import Session, select
 
 from app.api import deps
 from app.models.user import User
@@ -14,12 +17,26 @@ from app.modules.analytics.communications import (
     process_resend_webhook_payload,
     verify_resend_webhook_signature,
 )
+from app.modules.analytics.critical_alerts import evaluate_and_dispatch_critical_alerts
 from app.modules.analytics.extended_repository import extended_analytics_repository
+from app.modules.analytics.models import (
+    AnalyticsCriticalAlertLog,
+    AnalyticsReportHistory,
+    AnalyticsReportSchedule,
+)
 from app.modules.analytics.permissions import (
     require_analytics_admin,
     require_communications_admin,
     require_identity_admin,
     require_security_admin,
+)
+from app.modules.analytics.reporting import (
+    VALID_REPORT_TYPES,
+    _parse_email_list,
+    collect_report_data,
+    ensure_default_schedules,
+    generate_and_send_report,
+    render_intelligence_report_html,
 )
 from app.modules.analytics.schemas import AnalyticsBatchIn, AnalyticsEventIn, IngestResponse
 from app.modules.analytics.service import visitor_analytics_service
@@ -383,3 +400,235 @@ async def get_city_level_intelligence(
         account_type=account_type,
         limit=limit,
     )
+
+
+# ─── Automated Scheduled Intelligence Reports & Critical Alert Admin APIs ────
+
+class ReportScheduleUpdateIn(BaseModel):
+    enabled: Optional[bool] = None
+    title: Optional[str] = Field(default=None, max_length=160)
+    schedule_hour_eat: Optional[int] = Field(default=None, ge=0, le=23)
+    schedule_minute_eat: Optional[int] = Field(default=None, ge=0, le=59)
+    timezone_name: Optional[str] = Field(default=None, max_length=64)
+    recipients: Optional[List[str]] = None
+    cc_recipients: Optional[List[str]] = None
+    include_registered_names: Optional[bool] = None
+    grafana_base_url: Optional[str] = Field(default=None, max_length=255)
+
+
+class ManualReportSendIn(BaseModel):
+    recipients: Optional[List[str]] = None
+    cc_recipients: Optional[List[str]] = None
+    force: bool = True
+
+
+def _serialize_schedule(s: AnalyticsReportSchedule) -> dict:
+    return {
+        "report_type": s.report_type,
+        "title": s.title,
+        "enabled": s.enabled,
+        "schedule_hour_eat": s.schedule_hour_eat,
+        "schedule_minute_eat": s.schedule_minute_eat,
+        "schedule_time_label": f"{s.schedule_hour_eat:02d}:{s.schedule_minute_eat:02d} EAT",
+        "timezone_name": s.timezone_name,
+        "recipients": s.recipients or [],
+        "cc_recipients": s.cc_recipients or [],
+        "include_registered_names": s.include_registered_names,
+        "grafana_base_url": s.grafana_base_url,
+        "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+    }
+
+
+@router.get("/reports/schedules")
+async def list_report_schedules(
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """List Morning (07:00 EAT), Midday (12:00 EAT), and Evening (17:00 EAT) report schedules."""
+    schedules = ensure_default_schedules(db)
+    return {"schedules": [_serialize_schedule(s) for s in schedules]}
+
+
+@router.put("/reports/schedules/{report_type}")
+async def update_report_schedule(
+    report_type: str,
+    payload: ReportScheduleUpdateIn,
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Enable, disable, reschedule (EAT), or update recipients & CC for an automated report."""
+    rt = report_type.strip().lower()
+    if rt not in VALID_REPORT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="report_type must be one of: morning, midday, evening",
+        )
+    ensure_default_schedules(db)
+    sched = db.get(AnalyticsReportSchedule, rt)
+    if sched is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
+
+    if payload.enabled is not None:
+        sched.enabled = payload.enabled
+    if payload.title is not None:
+        sched.title = payload.title.strip() or sched.title
+    if payload.schedule_hour_eat is not None:
+        sched.schedule_hour_eat = payload.schedule_hour_eat
+    if payload.schedule_minute_eat is not None:
+        sched.schedule_minute_eat = payload.schedule_minute_eat
+    if payload.timezone_name is not None:
+        from zoneinfo import ZoneInfo
+
+        try:
+            ZoneInfo(payload.timezone_name)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid IANA timezone_name")
+        sched.timezone_name = payload.timezone_name
+    if payload.recipients is not None:
+        clean_r = _parse_email_list(payload.recipients)
+        if not clean_r:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="At least one valid recipient email is required")
+        sched.recipients = clean_r
+    if payload.cc_recipients is not None:
+        sched.cc_recipients = _parse_email_list(payload.cc_recipients)
+    if payload.include_registered_names is not None:
+        sched.include_registered_names = payload.include_registered_names
+    if payload.grafana_base_url is not None:
+        sched.grafana_base_url = payload.grafana_base_url.strip().rstrip("/") or sched.grafana_base_url
+
+    sched.updated_at = datetime.now(timezone.utc)
+    db.add(sched)
+    db.commit()
+    db.refresh(sched)
+    return _serialize_schedule(sched)
+
+
+@router.get("/reports/history")
+async def get_report_dispatch_history(
+    report_type: Optional[str] = Query(default=None, pattern="^(morning|midday|evening)$"),
+    status_filter: Optional[str] = Query(default=None, pattern="^(generating|sent|failed|skipped_duplicate)$"),
+    limit: int = Query(default=30, ge=1, le=200),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """View generated & dispatched automated report history, delivery statuses, and failures."""
+    stmt = select(AnalyticsReportHistory).order_by(AnalyticsReportHistory.generated_at.desc())
+    if report_type:
+        stmt = stmt.where(AnalyticsReportHistory.report_type == report_type)
+    if status_filter:
+        stmt = stmt.where(AnalyticsReportHistory.status == status_filter)
+    rows = db.exec(stmt.limit(limit)).all()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "dedup_key": r.dedup_key,
+                "report_type": r.report_type,
+                "trigger_source": r.trigger_source,
+                "report_date_eat": r.report_date_eat,
+                "timezone_name": r.timezone_name,
+                "is_partial_period": r.is_partial_period,
+                "subject": r.subject,
+                "recipients": r.recipients,
+                "cc_recipients": r.cc_recipients,
+                "status": r.status,
+                "provider_used": r.provider_used,
+                "provider_message_id": r.provider_message_id,
+                "attempt_count": r.attempt_count,
+                "error_message": r.error_message,
+                "metrics_snapshot": r.metrics_snapshot,
+                "generated_at": r.generated_at.isoformat() if r.generated_at else None,
+                "dispatched_at": r.dispatched_at.isoformat() if r.dispatched_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.get("/reports/preview/{report_type}", response_class=HTMLResponse)
+async def preview_intelligence_report(
+    report_type: str,
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> HTMLResponse:
+    """Render live HTML preview of Morning, Midday, or Evening intelligence email."""
+    rt = report_type.strip().lower()
+    if rt not in VALID_REPORT_TYPES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid report_type")
+    ensure_default_schedules(db)
+    sched = db.get(AnalyticsReportSchedule, rt)
+    report = collect_report_data(
+        db,
+        rt,
+        include_registered_names=sched.include_registered_names if sched else True,
+        grafana_base_url=sched.grafana_base_url if sched else None,
+    )
+    _, html_body = render_intelligence_report_html(report)
+    return HTMLResponse(content=html_body)
+
+
+@router.post("/reports/send/{report_type}")
+async def send_intelligence_report_now(
+    report_type: str,
+    payload: Optional[ManualReportSendIn] = None,
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Immediately generate and dispatch a real-data intelligence email via Resend (+ SMTP fallback)."""
+    rt = report_type.strip().lower()
+    if rt not in VALID_REPORT_TYPES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid report_type")
+    body = payload or ManualReportSendIn()
+    return generate_and_send_report(
+        db,
+        rt,
+        trigger_source="manual",
+        force=body.force,
+        recipients_override=body.recipients,
+        cc_override=body.cc_recipients,
+    )
+
+
+@router.get("/alerts/history")
+async def get_critical_alerts_history(
+    limit: int = Query(default=30, ge=1, le=200),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """List immediate event-driven critical alert notifications and cooldown suppressions."""
+    rows = db.exec(
+        select(AnalyticsCriticalAlertLog)
+        .order_by(AnalyticsCriticalAlertLog.triggered_at.desc())
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": a.id,
+                "alert_key": a.alert_key,
+                "alert_type": a.alert_type,
+                "severity": a.severity,
+                "title": a.title,
+                "summary": a.summary,
+                "metric_snapshot": a.metric_snapshot,
+                "recipients": a.recipients,
+                "cc_recipients": a.cc_recipients,
+                "status": a.status,
+                "provider_used": a.provider_used,
+                "error_message": a.error_message,
+                "triggered_at": a.triggered_at.isoformat() if a.triggered_at else None,
+                "dispatched_at": a.dispatched_at.isoformat() if a.dispatched_at else None,
+            }
+            for a in rows
+        ]
+    }
+
+
+@router.post("/alerts/evaluate")
+async def trigger_critical_alert_evaluation(
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Evaluate all immediate critical alert conditions on demand."""
+    results = evaluate_and_dispatch_critical_alerts(db)
+    return {"evaluated": True, "dispatched_count": len(results), "results": results}

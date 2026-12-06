@@ -211,12 +211,15 @@ async def ensure_checkout_receipt_schema():
     # Ensure Real-Time Visitor Intelligence & Extended Communication/Identity tables exist (idempotent)
     try:
         from app.modules.analytics.models import (
+            AnalyticsCriticalAlertLog,
             AnalyticsDailySummary,
             AnalyticsEmailEvent,
             AnalyticsEvent,
             AnalyticsIdentityLink,
             AnalyticsMessageEvent,
             AnalyticsOtpEvent,
+            AnalyticsReportHistory,
+            AnalyticsReportSchedule,
             AnalyticsSearchLog,
             AnalyticsSession,
         )
@@ -231,6 +234,9 @@ async def ensure_checkout_receipt_schema():
                 AnalyticsOtpEvent.__table__,
                 AnalyticsEmailEvent.__table__,
                 AnalyticsMessageEvent.__table__,
+                AnalyticsReportSchedule.__table__,
+                AnalyticsReportHistory.__table__,
+                AnalyticsCriticalAlertLog.__table__,
             ],
         )
         with engine.begin() as conn:

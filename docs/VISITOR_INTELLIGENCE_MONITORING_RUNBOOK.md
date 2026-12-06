@@ -245,3 +245,23 @@ All dashboards are provisioned under `monitoring/grafana/provisioning/dashboards
 3. **High PostgreSQL Connection Count Alert (`>= 21 / 25`):**
    - Check active connections: `SELECT application_name, state, COUNT(*) FROM pg_stat_activity GROUP BY 1, 2;`
    - Confirm Grafana's PostgreSQL datasource `maxOpenConns` remains `2` and `postgres-exporter` is not running unless the DB tier has been upgraded.
+
+---
+
+## 11. Automated Scheduled Intelligence Reports (EAT) & Immediate Critical Alerts
+
+### Daily Reporting Schedule (`Africa/Nairobi` / EAT)
+Evaluated every 5 minutes by Celery Beat (`dispatch_scheduled_intelligence_reports`) using `ZoneInfo("Africa/Nairobi")` with strict per-day deduplication (`{report_type}:{YYYY-MM-DD_EAT}`):
+- **07:00 EAT — Morning Intelligence Report:** Previous full EAT day + overnight activity, registered vs anonymous visitors, top cities, popular & zero-result searches, registrations & seller signups, OTP & password-reset health, email delivery, messaging metadata, infrastructure health & 24h alerts.
+- **12:00 EAT — Midday Intelligence Report:** Explicitly marked partial-day snapshot since 07:00 EAT, currently active visitors, authorized registered visitor table, top cities, current searches, product & category engagement, OTP/email/messaging stats & live infrastructure health.
+- **17:00 EAT — Evening Intelligence Report:** Full-day snapshot with previous-day comparison deltas, new vs returning, registered vs anonymous, search demand & missing inventory gaps, buyer & seller conversion, seller performance, and automated actionable recommendations.
+
+### Delivery & Admin Management APIs (Administrator-Only)
+- Delivery uses **Resend** primary with automatic **SMTP** fallback (`email_dispatcher.dispatch(..., preferred_provider="resend", cc=...)`), up to 3 automatic retries, and full history logging in `analytics_report_history`.
+- `GET /api/v1/analytics/reports/schedules` — List all three EAT report schedules.
+- `PUT /api/v1/analytics/reports/schedules/{morning|midday|evening}` — Enable/disable, change EAT hour/minute, update `recipients` and `cc_recipients`, or toggle `include_registered_names`.
+- `GET /api/v1/analytics/reports/history` — Inspect generated/dispatched timestamps, providers, attempts, and errors.
+- `GET /api/v1/analytics/reports/preview/{morning|midday|evening}` — Live HTML email preview.
+- `POST /api/v1/analytics/reports/send/{morning|midday|evening}` — Immediately generate & dispatch a live report email.
+- `GET /api/v1/analytics/alerts/history` & `POST /api/v1/analytics/alerts/evaluate` — Event-driven critical alerts (API downtime, 5xx spikes, registration drop-off, OTP/email failure spikes, suspicious auth activity, traffic drops, DB pool saturation, Redis outage, Celery task failures) with 30-minute cooldown deduplication.
+

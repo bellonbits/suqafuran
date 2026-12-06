@@ -1,10 +1,10 @@
 """SQLModel database models for Suqafuran Visitor Intelligence & Analytics."""
 
 from datetime import date, datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from sqlalchemy import Column, DateTime, Index, JSON
+from sqlalchemy import Column, DateTime, Index, JSON, Text
 from sqlmodel import Field, SQLModel
 
 
@@ -360,3 +360,123 @@ class AnalyticsMessageEvent(SQLModel, table=True):
         sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
     )
     is_test: bool = Field(default=False, index=True)
+
+
+class AnalyticsReportSchedule(SQLModel, table=True):
+    """Configurable Africa/Nairobi (EAT) daily schedule for automated intelligence emails."""
+
+    __tablename__ = "analytics_report_schedule"
+
+    report_type: str = Field(primary_key=True, max_length=24)  # morning | midday | evening
+    title: str = Field(max_length=160)
+    enabled: bool = Field(default=True)
+    schedule_hour_eat: int = Field(default=7)
+    schedule_minute_eat: int = Field(default=0)
+    timezone_name: str = Field(default="Africa/Nairobi", max_length=64)
+    recipients: List[str] = Field(
+        default_factory=lambda: ["petergatitu61@gmail.com"],
+        sa_column=Column(JSON, nullable=False),
+    )
+    cc_recipients: List[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    include_registered_names: bool = Field(default=True)
+    grafana_base_url: str = Field(default="https://monitor.suqafuran.com", max_length=255)
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+class AnalyticsReportHistory(SQLModel, table=True):
+    """Audit & deduplication history of every generated and dispatched intelligence email."""
+
+    __tablename__ = "analytics_report_history"
+    __table_args__ = (
+        Index("ix_report_history_type_gen", "report_type", "generated_at"),
+        Index("ix_report_history_status_gen", "status", "generated_at"),
+        Index("ix_report_history_date_eat", "report_date_eat", "report_type"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    dedup_key: str = Field(unique=True, index=True, max_length=120)
+    report_type: str = Field(index=True, max_length=24)
+    trigger_source: str = Field(default="scheduled", max_length=24)  # scheduled | manual
+    report_date_eat: str = Field(max_length=16)  # YYYY-MM-DD in Africa/Nairobi
+    timezone_name: str = Field(default="Africa/Nairobi", max_length=64)
+    period_start_utc: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    period_end_utc: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    is_partial_period: bool = Field(default=False)
+    subject: str = Field(max_length=240)
+    recipients: List[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    cc_recipients: List[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    status: str = Field(default="generating", max_length=32)  # generating | sent | failed | skipped_duplicate
+    provider_used: Optional[str] = Field(default=None, max_length=32)
+    provider_message_id: Optional[str] = Field(default=None, max_length=128)
+    attempt_count: int = Field(default=0)
+    error_message: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    metrics_snapshot: Dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSON, nullable=False),
+    )
+    generated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    dispatched_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+
+
+class AnalyticsCriticalAlertLog(SQLModel, table=True):
+    """Event-driven immediate critical alert dispatch log with cooldown deduplication."""
+
+    __tablename__ = "analytics_critical_alert_log"
+    __table_args__ = (
+        Index("ix_crit_alert_key_time", "alert_key", "triggered_at"),
+        Index("ix_crit_alert_type_time", "alert_type", "triggered_at"),
+        Index("ix_crit_alert_status_time", "status", "triggered_at"),
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    alert_key: str = Field(index=True, max_length=160)
+    alert_type: str = Field(index=True, max_length=48)
+    severity: str = Field(default="critical", max_length=16)  # critical | warning
+    title: str = Field(max_length=200)
+    summary: str = Field(sa_column=Column(Text, nullable=False))
+    metric_snapshot: Dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column(JSON, nullable=False),
+    )
+    recipients: List[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    cc_recipients: List[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    status: str = Field(default="pending", max_length=32)  # pending | sent | failed | suppressed_cooldown
+    provider_used: Optional[str] = Field(default=None, max_length=32)
+    provider_message_id: Optional[str] = Field(default=None, max_length=128)
+    error_message: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    triggered_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    dispatched_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )

@@ -8,7 +8,7 @@ governed by Circuit Breakers to prevent latency cascades during outages.
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from typing import Protocol, Optional, Tuple, runtime_checkable
+from typing import List, Protocol, Optional, Tuple, runtime_checkable
 import logging
 from app.core.config import settings
 from app.core.circuit_breaker import circuit_breakers, CircuitBreakerOpenException
@@ -30,7 +30,8 @@ class EmailStrategy(Protocol):
         to_email: str,
         subject: str,
         html_content: str,
-        unsub_url: Optional[str] = None
+        unsub_url: Optional[str] = None,
+        cc: Optional[List[str]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """
         Execute email dispatch.
@@ -59,7 +60,8 @@ class BrevoEmailStrategy:
         to_email: str,
         subject: str,
         html_content: str,
-        unsub_url: Optional[str] = None
+        unsub_url: Optional[str] = None,
+        cc: Optional[List[str]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         if not self.is_configured():
             return False, self.provider_name, "Brevo API key not configured"
@@ -78,6 +80,10 @@ class BrevoEmailStrategy:
                 "subject": subject,
                 "htmlContent": html_content,
             }
+            if cc:
+                clean_cc = [addr.strip() for addr in cc if addr and addr.strip()]
+                if clean_cc:
+                    brevo_payload["cc"] = [{"email": addr} for addr in clean_cc]
             if unsub_url:
                 brevo_payload["headers"] = {
                     "List-Unsubscribe": f"<{unsub_url}>, <mailto:support@suqafuran.com?subject=unsubscribe>",
@@ -130,7 +136,8 @@ class ResendEmailStrategy:
         to_email: str,
         subject: str,
         html_content: str,
-        unsub_url: Optional[str] = None
+        unsub_url: Optional[str] = None,
+        cc: Optional[List[str]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         if not self.is_configured():
             return False, self.provider_name, "Resend API key not configured"
@@ -149,6 +156,10 @@ class ResendEmailStrategy:
                 "subject": subject,
                 "html": html_content,
             }
+            if cc:
+                clean_cc = [addr.strip() for addr in cc if addr and addr.strip()]
+                if clean_cc:
+                    resend_payload["cc"] = clean_cc
             if unsub_url:
                 resend_payload["headers"] = {
                     "List-Unsubscribe": f"<{unsub_url}>, <mailto:support@suqafuran.com?subject=unsubscribe>",
@@ -182,16 +193,20 @@ class SmtpEmailStrategy:
         to_email: str,
         subject: str,
         html_content: str,
-        unsub_url: Optional[str] = None
+        unsub_url: Optional[str] = None,
+        cc: Optional[List[str]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         if not self.is_configured():
             return False, self.provider_name, "SMTP credentials not configured"
 
         try:
+            clean_cc = [addr.strip() for addr in (cc or []) if addr and addr.strip()]
             msg = MIMEMultipart("alternative")
             msg["Subject"] = subject
             msg["From"] = f"{settings.EMAILS_FROM_NAME} <{settings.EMAILS_FROM_EMAIL}>"
             msg["To"] = to_email
+            if clean_cc:
+                msg["Cc"] = ", ".join(clean_cc)
             if unsub_url:
                 msg["List-Unsubscribe"] = f"<{unsub_url}>"
 
@@ -205,7 +220,8 @@ class SmtpEmailStrategy:
                     server.starttls()
 
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-            server.sendmail(settings.EMAILS_FROM_EMAIL, [to_email], msg.as_string())
+            all_rcpts = [to_email] + clean_cc
+            server.sendmail(settings.EMAILS_FROM_EMAIL, all_rcpts, msg.as_string())
             server.quit()
             logger.info(f"[SMTP] Email sent successfully to {to_email}")
             return True, self.provider_name, None
@@ -229,7 +245,8 @@ class EmailStrategyDispatcher:
         subject: str,
         html_content: str,
         preferred_provider: str = "resend",
-        unsub_url: Optional[str] = None
+        unsub_url: Optional[str] = None,
+        cc: Optional[List[str]] = None,
     ) -> Tuple[bool, str, Optional[str]]:
         """
         Attempts sending using the preferred provider, falling back seamlessly if
@@ -247,7 +264,9 @@ class EmailStrategyDispatcher:
                 continue
 
             setattr(strategy, "last_message_id", None)
-            success, provider, reason = strategy.send(to_email, subject, html_content, unsub_url)
+            success, provider, reason = strategy.send(
+                to_email, subject, html_content, unsub_url, cc=cc
+            )
             if success:
                 self.last_message_id = getattr(strategy, "last_message_id", None)
                 return True, provider, None
