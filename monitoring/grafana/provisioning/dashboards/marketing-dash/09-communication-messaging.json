@@ -449,7 +449,7 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Email Performance by Type & Provider",
+      "title": "Email Performance by Scope, Category & Provider",
       "description": "",
       "gridPos": {
         "x": 0,
@@ -470,7 +470,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT email_type, provider, event_type, COUNT(*) AS events, COUNT(DISTINCT recipient_email) AS unique_recipients FROM analytics_email_event WHERE $__timeFilter(occurred_at) GROUP BY 1, 2, 3 ORDER BY events DESC LIMIT 40",
+          "rawSql": "SELECT email_scope, email_category, provider, event_type, COUNT(*) AS events, COUNT(DISTINCT recipient_hash) AS unique_recipients FROM analytics_email_event WHERE $__timeFilter(occurred_at) GROUP BY 1, 2, 3, 4 ORDER BY events DESC LIMIT 40",
           "refId": "A"
         }
       ],
