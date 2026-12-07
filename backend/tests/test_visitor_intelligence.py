@@ -1518,17 +1518,26 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
                 return True, "Resend", None
 
             with patch.object(vi_rep.email_dispatcher, "dispatch", side_effect=_flaky_dispatch):
-                # Schedule dispatcher at 12:10 EAT triggers midday report once
-                first_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc)
+                # Schedule dispatcher at 12:10 EAT with 45m window triggers midday report once
+                first_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc, grace_window_minutes=45)
                 self.assertEqual(len(first_runs), 1)
                 self.assertEqual(first_runs[0]["status"], "sent")
                 self.assertEqual(first_runs[0]["attempt_count"], 2)
                 self.assertEqual(first_runs[0]["recipients"], ["petergatitu61@gmail.com"])
 
                 # Second scheduled run same EAT day MUST skip duplicate
-                second_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc + timedelta(minutes=5))
+                second_runs = vi_rep.dispatch_due_scheduled_reports(
+                    db, now_utc=midday_utc + timedelta(minutes=5), grace_window_minutes=45
+                )
                 self.assertEqual(len(second_runs), 1)
                 self.assertEqual(second_runs[0]["status"], "skipped_duplicate")
+
+                # Default catch-up mode (grace_window_minutes=None) dispatches any unsent due reports later in the day
+                evening_catchup = vi_rep.dispatch_due_scheduled_reports(
+                    db, now_utc=midday_utc + timedelta(hours=6, minutes=20)
+                )
+                self.assertEqual([r["report_type"] for r in evening_catchup], ["morning", "midday", "evening"])
+                self.assertEqual([r["status"] for r in evening_catchup], ["sent", "skipped_duplicate", "sent"])
 
     def test_critical_alerts_fire_immediately_with_cooldown_deduplication(self):
         from app.modules.analytics import critical_alerts as vi_alerts

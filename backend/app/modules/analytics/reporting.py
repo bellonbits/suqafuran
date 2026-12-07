@@ -2062,15 +2062,10 @@ def generate_and_send_report(
         return {"status": "disabled", "report_type": rt}
 
     ref_utc = now_utc or datetime.now(timezone.utc)
-    report = collect_report_data(
-        db,
-        rt,
-        now_utc=ref_utc,
-        include_registered_names=schedule.include_registered_names,
-        grafana_base_url=schedule.grafana_base_url,
-    )
-    subject, html_body = render_intelligence_report_html(report)
-    report_date_eat = report["window"]["report_date_eat"]
+    if ref_utc.tzinfo is None:
+        ref_utc = ref_utc.replace(tzinfo=timezone.utc)
+    tz = ZoneInfo(schedule.timezone_name or EAT_TZ_NAME)
+    report_date_eat = ref_utc.astimezone(tz).date().isoformat()
 
     # Deduplication key: scheduled dispatches are strictly once per (report_type, EAT date)
     if trigger_source == "scheduled" and not force:
@@ -2091,6 +2086,15 @@ def generate_and_send_report(
             }
     else:
         dedup_key = f"{trigger_source}:{rt}:{report_date_eat}:{uuid4().hex[:10]}"
+
+    report = collect_report_data(
+        db,
+        rt,
+        now_utc=ref_utc,
+        include_registered_names=schedule.include_registered_names,
+        grafana_base_url=schedule.grafana_base_url,
+    )
+    subject, html_body = render_intelligence_report_html(report)
 
     recipients = _parse_email_list(recipients_override) if recipients_override else _parse_email_list(schedule.recipients)
     if not recipients:
@@ -2236,13 +2240,13 @@ def dispatch_due_scheduled_reports(
     db: Session,
     *,
     now_utc: Optional[datetime] = None,
-    grace_window_minutes: int = 45,
+    grace_window_minutes: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """Timezone-aware Africa/Nairobi (EAT) scheduler dispatcher called periodically by Celery Beat.
 
-    Checks each enabled schedule against current local EAT time. If local time is within
-    [scheduled_time, scheduled_time + grace_window_minutes], dispatches once-per-day using
-    idempotent dedup_key `{report_type}:{YYYY-MM-DD_EAT}`.
+    Checks each enabled schedule against current local EAT time. Once local time has reached
+    the scheduled EAT time on the current EAT calendar day (and within grace_window_minutes if
+    provided), dispatches once-per-day using idempotent dedup_key `{report_type}:{YYYY-MM-DD_EAT}`.
     """
     schedules = ensure_default_schedules(db)
     ref_utc = now_utc or datetime.now(timezone.utc)
@@ -2262,7 +2266,10 @@ def dispatch_due_scheduled_reports(
             microsecond=0,
         )
         delta_minutes = (now_local - target_local).total_seconds() / 60.0
-        if 0.0 <= delta_minutes <= float(grace_window_minutes):
+        within_window = delta_minutes >= 0.0 and (
+            grace_window_minutes is None or delta_minutes <= float(grace_window_minutes)
+        )
+        if within_window:
             res = generate_and_send_report(
                 db,
                 sched.report_type,
