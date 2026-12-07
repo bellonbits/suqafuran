@@ -39,10 +39,14 @@ import { NotificationPoller } from './components/NotificationPoller';
 import { SplashScreen } from './components/SplashScreen';
 import { pushNotificationService } from './services/pushNotificationService';
 import { useAuthStore } from './store/useAuthStore';
+import { trackPageView } from './services/visitorAnalytics';
 
 function ScrollToTop() {
-  const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    trackPageView(pathname, search);
+  }, [pathname, search]);
   return null;
 }
 

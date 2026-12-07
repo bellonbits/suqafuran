@@ -46,11 +46,20 @@ class AnalyticsSession(SQLModel, table=True):
     latitude: Optional[float] = Field(default=None)
     longitude: Optional[float] = Field(default=None)
 
-    # First-touch attribution
+    # First-touch & last-touch attribution
     traffic_channel: str = Field(default="direct", index=True, max_length=32)
     utm_source: Optional[str] = Field(default=None, max_length=100)
     utm_medium: Optional[str] = Field(default=None, max_length=100)
     utm_campaign: Optional[str] = Field(default=None, max_length=120)
+    utm_content: Optional[str] = Field(default=None, max_length=120)
+    utm_term: Optional[str] = Field(default=None, max_length=120)
+    campaign_id: Optional[str] = Field(default=None, index=True, max_length=120)
+    first_touch_source: Optional[str] = Field(default=None, max_length=100)
+    first_touch_medium: Optional[str] = Field(default=None, max_length=100)
+    first_touch_campaign: Optional[str] = Field(default=None, max_length=120)
+    last_touch_source: Optional[str] = Field(default=None, max_length=100)
+    last_touch_medium: Optional[str] = Field(default=None, max_length=100)
+    last_touch_campaign: Optional[str] = Field(default=None, max_length=120)
     referrer_host: Optional[str] = Field(default=None, max_length=160)
 
     landing_page: Optional[str] = Field(default=None, max_length=500)
@@ -74,6 +83,8 @@ class AnalyticsSession(SQLModel, table=True):
     )
     duration_seconds: int = Field(default=0)
     is_test: bool = Field(default=False, index=True)
+    is_bot: bool = Field(default=False, index=True)
+    is_suspicious: bool = Field(default=False, index=True)
 
 
 class AnalyticsEvent(SQLModel, table=True):
@@ -479,4 +490,135 @@ class AnalyticsCriticalAlertLog(SQLModel, table=True):
     dispatched_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+
+
+class AnalyticsMarketingCampaign(SQLModel, table=True):
+    """Marketing campaign registry for attribution, budgets, targets, and ROAS."""
+
+    __tablename__ = "analytics_marketing_campaign"
+    __table_args__ = (
+        Index("ix_mkt_campaign_channel_status", "channel", "status"),
+        Index("ix_mkt_campaign_dates", "start_date", "end_date"),
+        {"extend_existing": True},
+    )
+
+    campaign_id: str = Field(primary_key=True, max_length=120)
+    name: str = Field(max_length=200)
+    objective: Optional[str] = Field(default=None, max_length=120)
+    owner_name: Optional[str] = Field(default=None, max_length=120)
+    channel: str = Field(default="paid_social", index=True, max_length=48)
+    start_date: Optional[date] = Field(default=None)
+    end_date: Optional[date] = Field(default=None)
+    budget: Optional[float] = Field(default=None)
+    currency: str = Field(default="KES", max_length=8)
+    target_audience: Optional[str] = Field(default=None, max_length=200)
+    target_registrations: Optional[int] = Field(default=None)
+    target_activated_sellers: Optional[int] = Field(default=None)
+    status: str = Field(default="active", index=True, max_length=24)  # draft | active | paused | completed
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+class AnalyticsCampaignSpend(SQLModel, table=True):
+    """Controlled campaign expenditure records (manual import or future ad API sync)."""
+
+    __tablename__ = "analytics_campaign_spend"
+    __table_args__ = (
+        Index("ix_mkt_spend_campaign_date", "campaign_id", "spend_date"),
+        {"extend_existing": True},
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    campaign_id: str = Field(foreign_key="analytics_marketing_campaign.campaign_id", index=True, max_length=120)
+    spend_date: date = Field(index=True)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="KES", max_length=8)
+    source_type: str = Field(default="manual_import", max_length=32)  # manual_import | api_sync
+    notes: Optional[str] = Field(default=None, max_length=300)
+    imported_by_user_id: Optional[int] = Field(default=None, foreign_key="user.id")
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+class AnalyticsAttributionTouch(SQLModel, table=True):
+    """First-touch and last-touch attribution trail across anonymous and authenticated sessions."""
+
+    __tablename__ = "analytics_attribution_touch"
+    __table_args__ = (
+        Index("ix_attr_touch_anon_type", "anonymous_id", "touch_type"),
+        Index("ix_attr_touch_user_type", "user_id", "touch_type"),
+        Index("ix_attr_touch_campaign_time", "campaign_id", "occurred_at"),
+        {"extend_existing": True},
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    anonymous_id: str = Field(index=True, max_length=64)
+    session_id: str = Field(index=True, max_length=64)
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    touch_type: str = Field(default="first", index=True, max_length=16)  # first | last
+    channel: str = Field(default="direct", index=True, max_length=32)
+    utm_source: Optional[str] = Field(default=None, max_length=100)
+    utm_medium: Optional[str] = Field(default=None, max_length=100)
+    utm_campaign: Optional[str] = Field(default=None, max_length=120)
+    utm_content: Optional[str] = Field(default=None, max_length=120)
+    utm_term: Optional[str] = Field(default=None, max_length=120)
+    campaign_id: Optional[str] = Field(default=None, index=True, max_length=120)
+    landing_page: Optional[str] = Field(default=None, max_length=500)
+    referrer_host: Optional[str] = Field(default=None, max_length=160)
+    country: Optional[str] = Field(default=None, max_length=64)
+    city: Optional[str] = Field(default=None, max_length=64)
+    occurred_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+
+
+class AnalyticsAccountDeactivation(SQLModel, table=True):
+    """Tracks user account deactivation requests and optional reasons."""
+
+    __tablename__ = "analytics_account_deactivation"
+    __table_args__ = (
+        Index("ix_acct_deact_user_time", "user_id", "deactivated_at"),
+        {"extend_existing": True},
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    account_type: str = Field(default="buyer", max_length=32)
+    reason: Optional[str] = Field(default=None, max_length=300)
+    source: str = Field(default="self_service", max_length=32)
+    deactivated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+
+
+class AnalyticsAuditLog(SQLModel, table=True):
+    """Audit trail for admin access to identifiable visitor, seller, and buyer records."""
+
+    __tablename__ = "analytics_audit_log"
+    __table_args__ = (
+        Index("ix_vi_audit_admin_time", "admin_user_id", "occurred_at"),
+        Index("ix_vi_audit_resource", "resource", "occurred_at"),
+        {"extend_existing": True},
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True, max_length=64)
+    admin_user_id: int = Field(foreign_key="user.id", index=True)
+    action: str = Field(max_length=64)
+    resource: str = Field(max_length=120)
+    target_id: Optional[str] = Field(default=None, max_length=120)
+    ip_address: Optional[str] = Field(default=None, max_length=64)
+    occurred_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
     )

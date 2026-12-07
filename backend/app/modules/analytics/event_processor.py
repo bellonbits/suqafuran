@@ -28,6 +28,7 @@ from app.modules.analytics.geoip import (
 )
 from app.modules.analytics.identity import human_activity_from_event, resolve_account_type
 from app.modules.analytics.models import (
+    AnalyticsAttributionTouch,
     AnalyticsEvent,
     AnalyticsSearchLog,
     AnalyticsSession,
@@ -130,6 +131,23 @@ def extract_request_context(request: Request) -> Tuple[GeoInfo, str, str, str, b
     return geo, device_type, os_name, browser_name, is_bot
 
 
+def _is_internal_test_traffic(client_ip: Optional[str], page_url: Optional[str], explicit_test: bool) -> bool:
+    """Detect internal staff/testing traffic from configurable rules rather than hardcoded values."""
+    if explicit_test:
+        return True
+    try:
+        from app.core.config import settings
+        internal_ips = {ip.strip() for ip in (settings.ANALYTICS_INTERNAL_IPS or "").split(",") if ip.strip()}
+        if client_ip and client_ip.strip() in internal_ips:
+            return True
+        internal_domains = [d.strip().lower() for d in (settings.ANALYTICS_INTERNAL_DOMAINS or "").split(",") if d.strip()]
+        if page_url and any(dom in page_url.lower() for dom in internal_domains):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def persist_events_batch(
     events: List[AnalyticsEventIn],
     *,
@@ -139,6 +157,7 @@ def persist_events_batch(
     os_name: str,
     browser_name: str,
     client_ip: Optional[str] = None,
+    is_bot: bool = False,
 ) -> Tuple[int, int]:
     """
     Synchronously persist a validated batch of events using a fresh DB session
@@ -189,6 +208,14 @@ def persist_events_batch(
             is_search_ev = ev.event_name in ("search", "search_results", "search_no_results")
             is_product_view_ev = ev.event_name in ("view_item", "listing_viewed")
             activity_label = human_activity_from_event(ev.event_name)
+            effective_is_test = _is_internal_test_traffic(client_ip, ev.page_url, ev.is_test)
+            eff_campaign_id = ev.campaign_id or (str(props.get("campaign_id"))[:120] if props.get("campaign_id") else None) or ev.utm_campaign
+            first_src = ev.first_touch_source or ev.utm_source or channel
+            first_med = ev.first_touch_medium or ev.utm_medium
+            first_camp = ev.first_touch_campaign or ev.utm_campaign
+            last_src = ev.last_touch_source or ev.utm_source or channel
+            last_med = ev.last_touch_medium or ev.utm_medium
+            last_camp = ev.last_touch_campaign or ev.utm_campaign
 
             # 1. Upsert session row
             sess = db.get(AnalyticsSession, ev.session_id)
@@ -224,6 +251,15 @@ def persist_events_batch(
                     utm_source=ev.utm_source,
                     utm_medium=ev.utm_medium,
                     utm_campaign=ev.utm_campaign,
+                    utm_content=ev.utm_content,
+                    utm_term=ev.utm_term,
+                    campaign_id=eff_campaign_id,
+                    first_touch_source=first_src,
+                    first_touch_medium=first_med,
+                    first_touch_campaign=first_camp,
+                    last_touch_source=last_src,
+                    last_touch_medium=last_med,
+                    last_touch_campaign=last_camp,
                     referrer_host=ref_host,
                     landing_page=ev.page_url or ev.screen_name,
                     last_page=ev.page_url or ev.screen_name,
@@ -234,7 +270,8 @@ def persist_events_batch(
                     started_at=occurred_at,
                     last_seen_at=occurred_at,
                     duration_seconds=0,
-                    is_test=ev.is_test,
+                    is_test=effective_is_test,
+                    is_bot=is_bot,
                 )
                 db.add(sess)
             else:
@@ -242,6 +279,16 @@ def persist_events_batch(
                     sess.user_id = effective_user_id
                     sess.is_registered = True
                     sess.account_type = resolved_account_type
+                if effective_is_test:
+                    sess.is_test = True
+                if is_bot:
+                    sess.is_bot = True
+                if ev.utm_source or ev.last_touch_source or ev.utm_campaign:
+                    sess.last_touch_source = last_src
+                    sess.last_touch_medium = last_med
+                    sess.last_touch_campaign = last_camp
+                    if eff_campaign_id:
+                        sess.campaign_id = eff_campaign_id
                 if ev.event_name != "heartbeat":
                     sess.current_activity = activity_label
                 if (not sess.city or sess.city == "Unknown City") and eff_city != "Unknown City":
@@ -309,9 +356,88 @@ def persist_events_batch(
                 event_properties=props,
                 occurred_at=occurred_at,
                 received_at=now,
-                is_test=ev.is_test,
+                is_test=effective_is_test,
             )
             db.add(row)
+
+            # 2b. Record / update first-touch & last-touch attribution trail (resilient if pre-migration)
+            if not effective_is_test and not is_bot:
+                try:
+                    with db.begin_nested():
+                        existing_first = db.exec(
+                            select(AnalyticsAttributionTouch).where(
+                                AnalyticsAttributionTouch.anonymous_id == ev.anonymous_id,
+                                AnalyticsAttributionTouch.touch_type == "first",
+                            )
+                        ).first()
+                        if existing_first is None:
+                            db.add(
+                                AnalyticsAttributionTouch(
+                                    anonymous_id=ev.anonymous_id,
+                                    session_id=ev.session_id,
+                                    user_id=effective_user_id,
+                                    touch_type="first",
+                                    channel=channel,
+                                    utm_source=first_src,
+                                    utm_medium=first_med,
+                                    utm_campaign=first_camp,
+                                    utm_content=ev.utm_content,
+                                    utm_term=ev.utm_term,
+                                    campaign_id=eff_campaign_id,
+                                    landing_page=ev.page_url or ev.screen_name,
+                                    referrer_host=ref_host,
+                                    country=eff_country,
+                                    city=eff_city,
+                                    occurred_at=occurred_at,
+                                )
+                            )
+                        elif effective_user_id and existing_first.user_id is None:
+                            existing_first.user_id = effective_user_id
+                            db.add(existing_first)
+
+                        if ev.utm_source or ev.utm_campaign or ev.last_touch_source or ev.referrer:
+                            existing_last = db.exec(
+                                select(AnalyticsAttributionTouch).where(
+                                    AnalyticsAttributionTouch.anonymous_id == ev.anonymous_id,
+                                    AnalyticsAttributionTouch.touch_type == "last",
+                                )
+                            ).first()
+                            if existing_last is None:
+                                db.add(
+                                    AnalyticsAttributionTouch(
+                                        anonymous_id=ev.anonymous_id,
+                                        session_id=ev.session_id,
+                                        user_id=effective_user_id,
+                                        touch_type="last",
+                                        channel=channel,
+                                        utm_source=last_src,
+                                        utm_medium=last_med,
+                                        utm_campaign=last_camp,
+                                        utm_content=ev.utm_content,
+                                        utm_term=ev.utm_term,
+                                        campaign_id=eff_campaign_id,
+                                        landing_page=ev.page_url or ev.screen_name,
+                                        referrer_host=ref_host,
+                                        country=eff_country,
+                                        city=eff_city,
+                                        occurred_at=occurred_at,
+                                    )
+                                )
+                            else:
+                                existing_last.session_id = ev.session_id
+                                if effective_user_id:
+                                    existing_last.user_id = effective_user_id
+                                existing_last.channel = channel
+                                existing_last.utm_source = last_src
+                                existing_last.utm_medium = last_med
+                                existing_last.utm_campaign = last_camp
+                                existing_last.utm_content = ev.utm_content or existing_last.utm_content
+                                existing_last.utm_term = ev.utm_term or existing_last.utm_term
+                                existing_last.campaign_id = eff_campaign_id or existing_last.campaign_id
+                                existing_last.occurred_at = occurred_at
+                                db.add(existing_last)
+                except Exception:
+                    pass
 
             # 3. Dedicated Search Intelligence persistence & attribution
             if ev.event_name in ("search", "search_results", "search_no_results"):

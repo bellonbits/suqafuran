@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     GRAFANA_PUBLIC_URL: str = "https://monitor.suqafuran.com"
     REPORT_DEFAULT_RECIPIENT: str = "petergatitu61@gmail.com"
     REPORT_DEFAULT_CC: str = ""
+    ANALYTICS_INTERNAL_IPS: str = ""
+    ANALYTICS_INTERNAL_DOMAINS: str = ""
     
     # DATABASE
     POSTGRES_SERVER: str = "localhost"

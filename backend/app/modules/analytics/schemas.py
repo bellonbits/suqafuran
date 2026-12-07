@@ -19,13 +19,17 @@ ALLOWED_EVENT_NAMES = frozenset({
     "search",
     "search_results",
     "search_no_results",
+    "search_result_click",
     # Product & buyer engagement
     "view_item",
+    "seller_profile_view",
     "favorite_item",
     "share_item",
     "contact_seller",
+    "enquiry_initiated",
     "add_to_cart",
     "begin_checkout",
+    "checkout_abandoned",
     "purchase",
     # Registration & verification journey (9-stage funnel)
     "sign_up_started",
@@ -47,6 +51,11 @@ ALLOWED_EVENT_NAMES = frozenset({
     "listing_image_uploaded",
     "listing_published",
     "listing_viewed",
+    "product_approved",
+    "product_rejected",
+    # Account lifecycle
+    "account_deactivated",
+    "account_reactivated",
     # OTP & verification lifecycle (zero OTP values)
     "otp_requested",
     "otp_generated",
@@ -160,6 +169,14 @@ class AnalyticsEventIn(BaseModel):
     utm_source: Optional[str] = Field(default=None, max_length=100)
     utm_medium: Optional[str] = Field(default=None, max_length=100)
     utm_campaign: Optional[str] = Field(default=None, max_length=120)
+    utm_content: Optional[str] = Field(default=None, max_length=120)
+    utm_term: Optional[str] = Field(default=None, max_length=120)
+    first_touch_source: Optional[str] = Field(default=None, max_length=100)
+    first_touch_medium: Optional[str] = Field(default=None, max_length=100)
+    first_touch_campaign: Optional[str] = Field(default=None, max_length=120)
+    last_touch_source: Optional[str] = Field(default=None, max_length=100)
+    last_touch_medium: Optional[str] = Field(default=None, max_length=100)
+    last_touch_campaign: Optional[str] = Field(default=None, max_length=120)
     referrer: Optional[str] = Field(default=None, max_length=500)
     # Extended schema references (never trust client-supplied user_id; derived server-side)
     account_type: Optional[str] = Field(default=None, max_length=32)

@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
@@ -19,6 +19,20 @@ from app.modules.analytics.communications import (
 )
 from app.modules.analytics.critical_alerts import evaluate_and_dispatch_critical_alerts
 from app.modules.analytics.extended_repository import extended_analytics_repository
+from app.modules.analytics.growth_repository import (
+    get_buyer_funnel_summary,
+    get_executive_growth_overview,
+    get_inventory_liquidity_summary,
+    get_marketing_attribution_summary,
+    get_retention_churn_summary,
+    get_seller_activation_summary,
+    get_seller_drilldown,
+    get_traffic_quality_summary,
+    get_transactions_revenue_summary,
+    import_campaign_spend,
+    record_audit_access,
+    upsert_marketing_campaign,
+)
 from app.modules.analytics.models import (
     AnalyticsCriticalAlertLog,
     AnalyticsReportHistory,
@@ -632,3 +646,178 @@ async def trigger_critical_alert_evaluation(
     """Evaluate all immediate critical alert conditions on demand."""
     results = evaluate_and_dispatch_critical_alerts(db)
     return {"evaluated": True, "dispatched_count": len(results), "results": results}
+
+
+# ─── Marketing Dash & Business Growth Analytics Endpoints ─────────────────────
+
+
+class MarketingCampaignUpsertIn(BaseModel):
+    campaign_id: str = Field(..., min_length=2, max_length=120)
+    name: str = Field(..., min_length=2, max_length=200)
+    objective: Optional[str] = Field(default=None, max_length=120)
+    owner_name: Optional[str] = Field(default=None, max_length=120)
+    channel: str = Field(default="paid_social", max_length=48)
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    budget: Optional[float] = Field(default=None, ge=0)
+    currency: str = Field(default="KES", max_length=8)
+    target_audience: Optional[str] = Field(default=None, max_length=200)
+    target_registrations: Optional[int] = Field(default=None, ge=0)
+    target_activated_sellers: Optional[int] = Field(default=None, ge=0)
+    status: str = Field(default="active", max_length=24)
+
+
+class CampaignSpendImportIn(BaseModel):
+    spend_date: date
+    amount: float = Field(..., ge=0)
+    currency: str = Field(default="KES", max_length=8)
+    source_type: str = Field(default="manual_import", max_length=32)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.get("/growth/overview")
+async def get_growth_overview(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Executive Growth Overview combining acquisition, seller activation, buyer funnel, revenue, retention, and traffic quality."""
+    return get_executive_growth_overview(db, days=days)
+
+
+@router.get("/growth/attribution")
+async def get_growth_attribution(
+    days: int = Query(default=30, ge=1, le=365),
+    campaign_id: Optional[str] = Query(default=None, max_length=120),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Marketing attribution, campaign spend, CAC, and ROAS (returns None when spend data is unavailable)."""
+    return get_marketing_attribution_summary(db, days=days, campaign_id=campaign_id)
+
+
+@router.post("/growth/campaigns")
+async def upsert_growth_campaign(
+    payload: MarketingCampaignUpsertIn,
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Create or update a marketing campaign for budget, targets, and attribution tracking."""
+    row = upsert_marketing_campaign(db, payload.model_dump())
+    return {
+        "campaign_id": row.campaign_id,
+        "name": row.name,
+        "channel": row.channel,
+        "status": row.status,
+        "budget": row.budget,
+        "currency": row.currency,
+    }
+
+
+@router.post("/growth/campaigns/{campaign_id}/spend")
+async def import_growth_campaign_spend(
+    campaign_id: str,
+    payload: CampaignSpendImportIn,
+    db: Session = Depends(deps.get_db),
+    admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Import controlled campaign expenditure (manual import or ad-platform sync)."""
+    try:
+        row = import_campaign_spend(
+            db,
+            campaign_id=campaign_id,
+            spend_date=payload.spend_date,
+            amount=payload.amount,
+            currency=payload.currency,
+            source_type=payload.source_type,
+            notes=payload.notes,
+            imported_by_user_id=admin.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    return {
+        "id": row.id,
+        "campaign_id": row.campaign_id,
+        "spend_date": row.spend_date.isoformat(),
+        "amount": row.amount,
+        "currency": row.currency,
+        "source_type": row.source_type,
+    }
+
+
+@router.get("/growth/sellers/activation")
+async def get_growth_seller_activation(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Seller acquisition, activation, product moderation, and enquiry response metrics."""
+    return get_seller_activation_summary(db, days=days)
+
+
+@router.get("/growth/sellers/drilldown")
+async def get_growth_seller_drilldown(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+    only_unactivated: bool = Query(default=False),
+    db: Session = Depends(deps.get_db),
+    admin: User = Depends(require_identity_admin),
+) -> Any:
+    """Authorized admin drill-down into registered seller names, shop setup, and activation status (audit-logged)."""
+    record_audit_access(
+        db,
+        admin_user_id=admin.id,
+        action="view_seller_drilldown",
+        resource="/api/v1/analytics/growth/sellers/drilldown",
+        ip_address=request.client.host if request.client else None,
+    )
+    return {"items": get_seller_drilldown(db, limit=limit, only_unactivated=only_unactivated)}
+
+
+@router.get("/growth/buyer-funnel")
+async def get_growth_buyer_funnel(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Buyer search, product view, enquiry, cart/checkout/order funnel, and demand gaps."""
+    return get_buyer_funnel_summary(db, days=days)
+
+
+@router.get("/growth/transactions")
+async def get_growth_transactions(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Authoritative Order & MobileTransaction revenue in KES (excluding unverified estimates)."""
+    return get_transactions_revenue_summary(db, days=days)
+
+
+@router.get("/growth/retention")
+async def get_growth_retention(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """DAU/WAU/MAU, buyer/seller retention, 7/14/30-day inactivity, reactivations, and deactivations."""
+    return get_retention_churn_summary(db, days=days)
+
+
+@router.get("/growth/liquidity")
+async def get_growth_liquidity(
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Marketplace inventory health, empty categories, and zero-view / zero-enquiry listings."""
+    return get_inventory_liquidity_summary(db)
+
+
+@router.get("/growth/traffic-quality")
+async def get_growth_traffic_quality(
+    days: int = Query(default=30, ge=1, le=365),
+    db: Session = Depends(deps.get_db),
+    _admin: User = Depends(require_analytics_admin),
+) -> Any:
+    """Kenyan vs international, organic/paid/referral, bot, and internal test traffic breakdown."""
+    return get_traffic_quality_summary(db, days=days)

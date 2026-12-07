@@ -9,3 +9,13 @@ providers:
     editable: true
     options:
       path: /etc/grafana/provisioning/dashboards/json
+
+  - name: 'marketing dash'
+    orgId: 1
+    folder: 'marketing dash'
+    folderUid: 'marketing-dash'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/marketing-dash

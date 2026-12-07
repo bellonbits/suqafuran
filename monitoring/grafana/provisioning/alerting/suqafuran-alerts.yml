@@ -221,3 +221,100 @@ groups:
           summary: "Host root disk usage exceeded 88%"
           description: "Root disk usage on kaalay exceeded 88% for 10 minutes."
         labels: { severity: critical, service: host }
+
+      - uid: sqf_product_approval_backlog
+        title: Product Approval Backlog (>50 Pending)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: postgres
+            model:
+              rawQuery: true
+              format: table
+              rawSql: "SELECT COUNT(*)::float AS value FROM listing WHERE approval_status = 'pending' AND status != 'deleted'"
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: B }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { params: [50], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 15m
+        annotations:
+          summary: "Product approval backlog exceeded 50 listings"
+          description: "More than 50 products are awaiting moderation/approval."
+        labels: { severity: warning, service: marketplace }
+
+      - uid: sqf_campaign_budget_overrun
+        title: Marketing Campaign Spend Exceeded Budget
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: postgres
+            model:
+              rawQuery: true
+              format: table
+              rawSql: "SELECT COUNT(*)::float AS value FROM (SELECT c.campaign_id FROM analytics_marketing_campaign c JOIN analytics_campaign_spend s ON s.campaign_id = c.campaign_id WHERE c.budget IS NOT NULL AND c.budget > 0 GROUP BY c.campaign_id, c.budget HAVING SUM(s.amount) > c.budget) over_budget"
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: B }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { params: [0], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "One or more marketing campaigns exceeded configured budget"
+          description: "Check Marketing & Campaign Attribution dashboard in the marketing dash folder."
+        labels: { severity: warning, service: marketing }
+
+      - uid: sqf_failed_mobile_tx_spike
+        title: Failed Mobile Transactions Spike (>5 in 1h)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: postgres
+            model:
+              rawQuery: true
+              format: table
+              rawSql: "SELECT COUNT(*)::float AS value FROM mobiletransaction WHERE is_rejected = TRUE AND timestamp >= NOW() - INTERVAL '1 hour'"
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last, refId: B }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { params: [5], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "More than 5 rejected mobile transactions in the last hour"
+          description: "Inspect Transactions & Revenue dashboard for rejected payment references."
+        labels: { severity: critical, service: payments }
+
+      - uid: sqf_celery_task_failures
+        title: Celery Background Task Failures (>3 in 15m)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model: { expr: 'sum(increase(suqafuran_celery_task_failures_total[15m]))', instant: true, refId: A }
+          - refId: C
+            datasourceUid: __expr__
+            model: { type: threshold, expression: A, conditions: [{ evaluator: { params: [3], type: gt } }], refId: C }
+        noDataState: OK
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: "Celery task failures exceeded 3 in 15 minutes"
+          description: "Check Platform & Infrastructure Health and Scheduled Reports & Alerts dashboards."
+        labels: { severity: critical, service: celery }
