@@ -1,0 +1,527 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "suqafuran"
+      ],
+      "targetBlank": false,
+      "title": "Suqafuran Suite",
+      "type": "dashboards"
+    }
+  ],
+  "liveNow": false,
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1200,
+      "panels": [],
+      "title": "Interactive City-Level Visitor Map & Live Distribution (Approximate IP Geolocation)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          }
+        }
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 14,
+        "x": 0,
+        "y": 1
+      },
+      "id": 1201,
+      "options": {
+        "basemap": {
+          "type": "default"
+        },
+        "layers": [
+          {
+            "config": {
+              "showLegend": true,
+              "style": {
+                "color": {
+                  "field": "sessions"
+                },
+                "opacity": 0.78,
+                "size": {
+                  "field": "sessions",
+                  "max": 28,
+                  "min": 6
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            },
+            "location": {
+              "latitude": "latitude",
+              "longitude": "longitude",
+              "mode": "coords"
+            },
+            "name": "City Visitor Hotspots",
+            "tooltip": true,
+            "type": "markers"
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        },
+        "view": {
+          "id": "coords",
+          "lat": 0.5,
+          "lon": 37.5,
+          "zoom": 5
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT country, COALESCE(city, 'Unknown City') AS city, AVG(latitude) AS latitude, AVG(longitude) AS longitude, COUNT(*) AS sessions, COUNT(DISTINCT user_id) FILTER (WHERE is_registered = TRUE) AS registered_visitors FROM analytics_session WHERE is_test = FALSE AND latitude IS NOT NULL AND longitude IS NOT NULL AND $__timeFilter(started_at) GROUP BY country, COALESCE(city, 'Unknown City')",
+          "refId": "A"
+        }
+      ],
+      "title": "City-Level Visitor Map (Kenya, East Africa & Global)",
+      "type": "geomap"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 10,
+        "x": 14,
+        "y": 1
+      },
+      "id": 1202,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(city, 'Unknown City') AS city, COALESCE(region, '-') AS region, country, COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '5 minutes') AS live_now, COUNT(*) AS sessions, COUNT(DISTINCT anonymous_id) AS unique_visitors, COUNT(DISTINCT user_id) FILTER (WHERE is_registered = TRUE) AS registered, COUNT(DISTINCT anonymous_id) FILTER (WHERE is_registered = FALSE) AS anonymous FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY COALESCE(city, 'Unknown City'), COALESCE(region, '-'), country ORDER BY sessions DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Top Visitor Cities (Live, Registered & Anonymous)",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "id": 1210,
+      "panels": [],
+      "title": "Kenya Dynamic City Breakdown & Buyer/Seller Activity by City",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "id": 1211,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(city, 'Unknown City') AS city, COALESCE(region, '-') AS county_region, COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '5 minutes') AS live_now, COUNT(*) AS sessions, COUNT(DISTINCT anonymous_id) AS unique_visitors, COUNT(DISTINCT user_id) FILTER (WHERE is_registered = TRUE) AS registered_users, COUNT(*) FILTER (WHERE account_type = 'buyer') AS buyer_sessions, COUNT(*) FILTER (WHERE account_type = 'seller') AS seller_sessions FROM analytics_session WHERE is_test = FALSE AND (country_code = 'KE' OR country = 'Kenya') AND $__timeFilter(started_at) GROUP BY COALESCE(city, 'Unknown City'), COALESCE(region, '-') ORDER BY sessions DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Kenya Cities & Towns Breakdown (Dynamic Geolocation \u2014 Nairobi, Mombasa, Kisumu, Nakuru, Eldoret & More)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "id": 1212,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT country, COALESCE(city, 'Unknown City') AS city, platform, COUNT(*) FILTER (WHERE account_type = 'buyer') AS buyer_sessions, COUNT(*) FILTER (WHERE account_type = 'seller') AS seller_sessions, COUNT(*) FILTER (WHERE account_type = 'anonymous') AS guest_sessions, COALESCE(SUM(products_viewed_count), 0) AS products_viewed FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY country, COALESCE(city, 'Unknown City'), platform ORDER BY (COUNT(*)) DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Buyer vs Seller Activity & Platform Mix by City",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "id": 1220,
+      "panels": [],
+      "title": "Search Demand, Popular Products & Registration Conversion by City",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "id": 1221,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT country, COALESCE(city, 'Unknown City') AS city, COUNT(*) AS total_searches, COUNT(DISTINCT query_normalized) AS unique_queries, COUNT(*) FILTER (WHERE is_zero_result = TRUE) AS zero_result_searches, COUNT(*) FILTER (WHERE opened_product = TRUE) AS product_clicks, COUNT(*) FILTER (WHERE contacted_seller = TRUE) AS seller_contacts FROM analytics_search_log WHERE is_test = FALSE AND $__timeFilter(searched_at) GROUP BY country, COALESCE(city, 'Unknown City') ORDER BY total_searches DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Search Demand & Zero-Result Inventory Gaps by City",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "id": 1222,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT country, COALESCE(city, 'Unknown City') AS city, COUNT(DISTINCT session_id) FILTER (WHERE event_name = 'sign_up_started') AS signups_started, COUNT(DISTINCT session_id) FILTER (WHERE event_name = 'sign_up_completed') AS signups_completed, ROUND(100.0 * COUNT(DISTINCT session_id) FILTER (WHERE event_name = 'sign_up_completed') / NULLIF(COUNT(DISTINCT session_id) FILTER (WHERE event_name = 'sign_up_started'), 0), 1) AS signup_conv_pct, COUNT(*) FILTER (WHERE event_name IN ('view_item', 'listing_viewed')) AS product_views, COUNT(*) FILTER (WHERE event_name = 'listing_published') AS seller_listings_published FROM visitor_analytics_event WHERE is_test = FALSE AND $__timeFilter(occurred_at) GROUP BY country, COALESCE(city, 'Unknown City') ORDER BY product_views DESC, signups_completed DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Registration Conversion & Seller Listings by City",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "id": 1230,
+      "panels": [],
+      "title": "Popular Products, Messaging & Marketing Campaign Engagement by City",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 0,
+        "y": 31
+      },
+      "id": 1231,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(e.city, 'Unknown City') AS city, e.country, COALESCE(l.title_en, 'Listing #' || e.listing_id::text) AS product_title, COUNT(*) FILTER (WHERE e.event_name IN ('view_item', 'listing_viewed')) AS views, COUNT(*) FILTER (WHERE e.event_name = 'contact_seller') AS seller_enquiries FROM visitor_analytics_event e LEFT JOIN listing l ON l.id = e.listing_id WHERE e.is_test = FALSE AND e.listing_id IS NOT NULL AND $__timeFilter(e.occurred_at) GROUP BY COALESCE(e.city, 'Unknown City'), e.country, e.listing_id, l.title_en ORDER BY views DESC LIMIT 40",
+          "refId": "A"
+        }
+      ],
+      "title": "Popular Products by City",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 7,
+        "x": 10,
+        "y": 31
+      },
+      "id": 1232,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sender_country AS country, COALESCE(sender_city, 'Unknown City') AS city, COUNT(*) FILTER (WHERE event_name = 'message_sent') AS messages_sent, COUNT(DISTINCT conversation_id) AS conversations, COUNT(DISTINCT sender_user_id) AS senders FROM analytics_message_event WHERE is_test = FALSE AND $__timeFilter(occurred_at) GROUP BY sender_country, COALESCE(sender_city, 'Unknown City') ORDER BY messages_sent DESC LIMIT 30",
+          "refId": "A"
+        }
+      ],
+      "title": "Messaging Activity by City",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 7,
+        "x": 17,
+        "y": 31
+      },
+      "id": 1233,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT country, COALESCE(city, 'Unknown City') AS city, COUNT(*) FILTER (WHERE event_type = 'opened' AND is_automated_scanner = FALSE) AS measured_opens, COUNT(*) FILTER (WHERE event_type = 'clicked' AND is_automated_scanner = FALSE) AS clicks FROM analytics_email_event WHERE is_test = FALSE AND email_scope = 'marketing' AND $__timeFilter(occurred_at) GROUP BY country, COALESCE(city, 'Unknown City') ORDER BY clicks DESC, measured_opens DESC LIMIT 30",
+          "refId": "A"
+        }
+      ],
+      "title": "Marketing Campaign Engagement by City",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "suqafuran",
+    "geo",
+    "cities",
+    "kenya",
+    "east-africa"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timezone": "Africa/Nairobi",
+  "title": "Suqafuran 12 \u2014 City Intelligence",
+  "uid": "sqf-12-city-intel",
+  "version": 1
+}

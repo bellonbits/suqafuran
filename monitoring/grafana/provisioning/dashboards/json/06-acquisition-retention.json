@@ -1,0 +1,367 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "suqafuran"
+      ],
+      "targetBlank": false,
+      "title": "Suqafuran Suite",
+      "type": "dashboards"
+    }
+  ],
+  "liveNow": false,
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 600,
+      "panels": [],
+      "title": "Acquisition Channel Summary",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "id": 601,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT traffic_channel, COUNT(*) AS sessions, COUNT(DISTINCT anonymous_id) AS visitors, COUNT(*) FILTER (WHERE is_registered = TRUE) AS registered_sessions, ROUND(AVG(duration_seconds)::numeric, 0) AS avg_duration_sec FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY traffic_channel ORDER BY sessions DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Sessions & Registrations by Traffic Channel",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "id": 602,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(utm_source, '(none)') AS utm_source, COALESCE(utm_medium, '(none)') AS utm_medium, COALESCE(utm_campaign, '(none)') AS utm_campaign, COUNT(*) AS sessions, COUNT(DISTINCT anonymous_id) AS visitors, COUNT(*) FILTER (WHERE is_registered = TRUE) AS registered_sessions FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) AND (utm_source IS NOT NULL OR utm_campaign IS NOT NULL) GROUP BY 1, 2, 3 ORDER BY sessions DESC LIMIT 30",
+          "refId": "A"
+        }
+      ],
+      "title": "UTM Campaign Performance",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "id": 603,
+      "panels": [],
+      "title": "New vs. Returning Visitors & Channel Trends",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 18,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "id": 604,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT DATE_TRUNC('day', started_at) AS time, CASE WHEN is_returning THEN 'Returning Visitors' ELSE 'New Visitors' END AS metric, COUNT(DISTINCT anonymous_id) AS value FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Daily New vs. Returning Visitors",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 18,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "unit": "short"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "id": 605,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT DATE_TRUNC('day', started_at) AS time, traffic_channel AS metric, COUNT(*) AS value FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Daily Sessions by Traffic Channel",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "id": 606,
+      "panels": [],
+      "title": "Weekly Retention Cohorts & Top External Referrers",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 0,
+        "y": 19
+      },
+      "id": 607,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH first_seen AS ( SELECT anonymous_id, DATE_TRUNC('week', MIN(started_at)) AS cohort_week FROM analytics_session WHERE is_test = FALSE AND $__timeFilter(started_at) GROUP BY anonymous_id ), activity AS ( SELECT f.cohort_week, FLOOR(EXTRACT(EPOCH FROM (DATE_TRUNC('week', s.started_at) - f.cohort_week)) / 604800)::int AS week_offset, COUNT(DISTINCT s.anonymous_id) AS active_visitors FROM first_seen f JOIN analytics_session s ON s.anonymous_id = f.anonymous_id AND s.is_test = FALSE GROUP BY 1, 2 ) SELECT cohort_week, week_offset, active_visitors FROM activity WHERE week_offset BETWEEN 0 AND 8 ORDER BY cohort_week DESC, week_offset ASC",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly Visitor Retention Cohorts",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 14,
+        "y": 19
+      },
+      "id": 608,
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT referrer_host, COUNT(*) AS sessions, COUNT(DISTINCT anonymous_id) AS visitors FROM analytics_session WHERE is_test = FALSE AND referrer_host IS NOT NULL AND $__timeFilter(started_at) GROUP BY referrer_host ORDER BY sessions DESC LIMIT 25",
+          "refId": "A"
+        }
+      ],
+      "title": "Top External Referrer Domains",
+      "type": "table"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": [
+    "suqafuran",
+    "acquisition",
+    "retention",
+    "cohorts"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timezone": "Africa/Nairobi",
+  "title": "Suqafuran 06 \u2014 Acquisition & Retention",
+  "uid": "sqf-06-acquisition-retention",
+  "version": 1
+}

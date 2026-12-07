@@ -837,12 +837,8 @@ class TestMonitoringConfigIntegrity(unittest.TestCase):
 
     def test_twelve_grafana_dashboards_valid_and_safe(self):
         dash_dir = self.REPO_ROOT / "monitoring/grafana/provisioning/dashboards/json"
-        mkt_dir = self.REPO_ROOT / "monitoring/grafana/provisioning/dashboards/marketing-dash"
         files = sorted(glob.glob(str(dash_dir / "*.json")))
-        mkt_files = sorted(glob.glob(str(mkt_dir / "*.json")))
-        self.assertEqual(len(files), 2)
-        self.assertEqual(len(mkt_files), 11)
-        files = files + mkt_files
+        self.assertEqual(len(files), 12)
 
         valid_ds_uids = {"prometheus", "postgres", "jaeger"}
         seen_uids = set()
