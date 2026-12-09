@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from app.api import deps
+from app.db.session import SessionLocal
 from app.models.advertising import (
     HomepageBanner,
     HomepageBannerStats,
@@ -12,6 +13,7 @@ from app.models.advertising import (
     AdvertisementStatus,
     BannerStatus,
 )
+from app.services.banner_cache import get_cached_active_banners, set_cached_active_banners
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/advertising", tags=["advertising-public"])
@@ -46,14 +48,16 @@ class FeaturedCheckResponse(BaseModel):
 
 @router.get("/active-banners", response_model=List[BannerDisplayResponse])
 def get_active_banners(
-    db: Session = Depends(deps.get_db),
     placement: str | None = None,
 ) -> Any:
     """
     Get active homepage banners for rotation (public endpoint).
-    Optionally filter by placement: 'hero', 'sponsored', or all.
-    Returns banners sorted by priority.
+    Served from Redis cache (60s TTL) to avoid opening PostgreSQL pool connections on every page load.
     """
+    cached = get_cached_active_banners(placement)
+    if cached is not None:
+        return [BannerDisplayResponse(**item) for item in cached]
+
     now = datetime.utcnow()
 
     conditions = [
@@ -80,22 +84,26 @@ def get_active_banners(
         .order_by(HomepageBanner.priority.desc())
     )
 
-    banners = db.exec(query).all()
-    return [
-        BannerDisplayResponse(
-            id=banner.id,
-            seller_id=banner.seller_id,
-            title=banner.title or "Promotion",
-            subtitle=banner.subtitle,
-            image_url=banner.image_url or "",
-            mobile_image_url=banner.mobile_image_url,
-            button_text=banner.button_text or "Shop Now",
-            button_link=banner.button_link or "/shops",
-            priority=banner.priority or 0,
-            placement=getattr(banner, "placement", "sponsored") or "sponsored",
-        )
+    with SessionLocal() as db:
+        banners = db.exec(query).all()
+
+    items = [
+        {
+            "id": banner.id,
+            "seller_id": banner.seller_id,
+            "title": banner.title or "Promotion",
+            "subtitle": banner.subtitle,
+            "image_url": banner.image_url or "",
+            "mobile_image_url": banner.mobile_image_url,
+            "button_text": banner.button_text or "Shop Now",
+            "button_link": banner.button_link or "/shops",
+            "priority": banner.priority or 0,
+            "placement": getattr(banner, "placement", "sponsored") or "sponsored",
+        }
         for banner in banners
     ]
+    set_cached_active_banners(placement, items)
+    return [BannerDisplayResponse(**item) for item in items]
 
 
 @router.get("/listing/{listing_id}/is-featured", response_model=FeaturedCheckResponse)

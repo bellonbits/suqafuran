@@ -13,6 +13,7 @@ from app.models.advertising import (
     AdvertisementStatus,
 )
 from app.models.user import User
+from app.services.banner_cache import ensure_cloudinary_banner_url, invalidate_active_banners_cache
 from pydantic import BaseModel
 
 router = APIRouter(tags=["admin-advertising"])
@@ -111,7 +112,7 @@ class AdvertisingStatsResponse(BaseModel):
 # ============================================================================
 
 @router.post("/banners", response_model=BannerResponse)
-def create_homepage_banner(
+async def create_homepage_banner(
     *,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_active_user),
@@ -123,12 +124,15 @@ def create_homepage_banner(
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Admin only")
 
+    cloud_img = await ensure_cloudinary_banner_url(banner_in.image_url, prefix="banner_desktop")
+    cloud_mob = await ensure_cloudinary_banner_url(banner_in.mobile_image_url, prefix="banner_mobile")
+
     banner = HomepageBanner(
         seller_id=banner_in.seller_id,
         title=banner_in.title,
         subtitle=banner_in.subtitle,
-        image_url=banner_in.image_url,
-        mobile_image_url=banner_in.mobile_image_url,
+        image_url=cloud_img or banner_in.image_url,
+        mobile_image_url=cloud_mob,
         button_text=banner_in.button_text,
         button_link=banner_in.button_link,
         start_date=banner_in.start_date,
@@ -147,6 +151,7 @@ def create_homepage_banner(
     stats = HomepageBannerStats(banner_id=banner.id)
     db.add(stats)
     db.commit()
+    invalidate_active_banners_cache()
 
     return BannerResponse(**_banner_fields(banner))
 
@@ -225,7 +230,7 @@ def get_homepage_banner(
 
 
 @router.patch("/banners/{banner_id}", response_model=BannerResponse)
-def update_homepage_banner(
+async def update_homepage_banner(
     *,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_active_user),
@@ -243,6 +248,10 @@ def update_homepage_banner(
         raise HTTPException(status_code=404, detail="Banner not found")
 
     update_data = banner_in.dict(exclude_unset=True)
+    if "image_url" in update_data:
+        update_data["image_url"] = await ensure_cloudinary_banner_url(update_data["image_url"], prefix=f"banner_{banner_id}_desktop")
+    if "mobile_image_url" in update_data:
+        update_data["mobile_image_url"] = await ensure_cloudinary_banner_url(update_data["mobile_image_url"], prefix=f"banner_{banner_id}_mobile")
     for field, value in update_data.items():
         setattr(banner, field, value)
 
@@ -250,6 +259,7 @@ def update_homepage_banner(
     db.add(banner)
     db.commit()
     db.refresh(banner)
+    invalidate_active_banners_cache()
 
     return BannerResponse(**_banner_fields(banner))
 
@@ -284,6 +294,7 @@ def publish_banner(
     banner.updated_at = datetime.utcnow()
     db.add(banner)
     db.commit()
+    invalidate_active_banners_cache()
 
     return {"status": "published", "banner_id": banner_id, "banner_status": banner.status}
 
@@ -312,6 +323,7 @@ def pause_banner(
     banner.updated_at = datetime.utcnow()
     db.add(banner)
     db.commit()
+    invalidate_active_banners_cache()
 
     return {"status": "paused", "banner_id": banner_id}
 
@@ -348,6 +360,7 @@ def delete_banner(
 
     db.delete(banner)
     db.commit()
+    invalidate_active_banners_cache()
 
     return {"message": "Banner deleted", "banner_id": banner_id}
 

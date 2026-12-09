@@ -384,3 +384,27 @@ class TestMarketingDashGrowthSuite(unittest.TestCase):
         uids = {r["uid"] for g in alerts.get("groups", []) for r in g.get("rules", [])}
         self.assertIn("sqf_product_approval_backlog", uids)
         self.assertIn("sqf_campaign_budget_overrun", uids)
+
+    def test_active_banners_redis_cache_avoids_db_pool(self) -> None:
+        from unittest.mock import patch
+        from app.api.api_v1.endpoints import advertising_public
+
+        cached_payload = [
+            {
+                "id": 10,
+                "seller_id": 1,
+                "title": "Flash Sale",
+                "subtitle": "Up to 40% off",
+                "image_url": "https://res.cloudinary.com/demo/image/upload/banner.jpg",
+                "mobile_image_url": None,
+                "button_text": "Shop Now",
+                "button_link": "/shops",
+                "priority": 10,
+                "placement": "hero",
+            }
+        ]
+        with patch.object(advertising_public, "get_cached_active_banners", return_value=cached_payload):
+            with patch.object(advertising_public, "SessionLocal", side_effect=AssertionError("Should not open DB session on cache hit")):
+                res = advertising_public.get_active_banners(placement="hero")
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].image_url, "https://res.cloudinary.com/demo/image/upload/banner.jpg")
