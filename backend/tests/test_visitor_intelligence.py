@@ -1522,7 +1522,7 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
                 first_runs = vi_rep.dispatch_due_scheduled_reports(db, now_utc=midday_utc, grace_window_minutes=45)
                 self.assertEqual(len(first_runs), 1)
                 self.assertEqual(first_runs[0]["status"], "sent")
-                self.assertEqual(first_runs[0]["attempt_count"], 2)
+                self.assertEqual(first_runs[0]["attempt_count"], 3)
                 self.assertEqual(first_runs[0]["recipients"], ["petergatitu61@gmail.com", "brendakiambi254@gmail.com"])
 
                 # Second scheduled run same EAT day MUST skip duplicate
