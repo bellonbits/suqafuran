@@ -1523,7 +1523,7 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
                 self.assertEqual(len(first_runs), 1)
                 self.assertEqual(first_runs[0]["status"], "sent")
                 self.assertEqual(first_runs[0]["attempt_count"], 2)
-                self.assertEqual(first_runs[0]["recipients"], ["petergatitu61@gmail.com"])
+                self.assertEqual(first_runs[0]["recipients"], ["petergatitu61@gmail.com", "brendakiambi254@gmail.com"])
 
                 # Second scheduled run same EAT day MUST skip duplicate
                 second_runs = vi_rep.dispatch_due_scheduled_reports(
@@ -1616,7 +1616,7 @@ class TestAutomatedIntelligenceReportsAndAlerts(_IsolatedAnalyticsTestCase):
         scheds = admin_client.get("/api/v1/analytics/reports/schedules").json()["schedules"]
         self.assertEqual([s["report_type"] for s in scheds], ["morning", "midday", "evening"])
         self.assertEqual([s["schedule_hour_eat"] for s in scheds], [7, 12, 17])
-        self.assertEqual(scheds[0]["recipients"], ["petergatitu61@gmail.com"])
+        self.assertEqual(scheds[0]["recipients"], ["petergatitu61@gmail.com", "brendakiambi254@gmail.com"])
 
         # Update schedule recipients, CC, and enabled flag
         upd = admin_client.put(

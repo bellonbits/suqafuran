@@ -85,7 +85,7 @@ def _parse_email_list(raw: Any) -> List[str]:
 
 def _default_recipients() -> List[str]:
     recips = _parse_email_list(settings.REPORT_DEFAULT_RECIPIENT)
-    return recips or ["petergatitu61@gmail.com"]
+    return recips or ["petergatitu61@gmail.com", "brendakiambi254@gmail.com"]
 
 
 def _default_cc() -> List[str]:

@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     OTEL_EXPORTER_OTLP_ENDPOINT: Optional[str] = None # e.g., http://tempo:4317
     PROMETHEUS_URL: str = "http://prometheus:9090"
     GRAFANA_PUBLIC_URL: str = "https://monitor.suqafuran.com"
-    REPORT_DEFAULT_RECIPIENT: str = "petergatitu61@gmail.com"
+    REPORT_DEFAULT_RECIPIENT: str = "petergatitu61@gmail.com,brendakiambi254@gmail.com"
     REPORT_DEFAULT_CC: str = ""
     ANALYTICS_INTERNAL_IPS: str = ""
     ANALYTICS_INTERNAL_DOMAINS: str = ""

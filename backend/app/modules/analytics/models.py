@@ -385,7 +385,7 @@ class AnalyticsReportSchedule(SQLModel, table=True):
     schedule_minute_eat: int = Field(default=0)
     timezone_name: str = Field(default="Africa/Nairobi", max_length=64)
     recipients: List[str] = Field(
-        default_factory=lambda: ["petergatitu61@gmail.com"],
+        default_factory=lambda: ["petergatitu61@gmail.com", "brendakiambi254@gmail.com"],
         sa_column=Column(JSON, nullable=False),
     )
     cc_recipients: List[str] = Field(
