@@ -278,7 +278,21 @@ def moderate_listing(
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
     
-    listing.status = "active" if approve else "rejected"
+    now = datetime.utcnow()
+    if approve:
+        listing.status = "active"
+        listing.approval_status = "approved"
+        listing.moderation_status = "approved"
+        listing.moderated_at = now
+        listing.moderator_id = current_user.id
+        listing.approved_by_user_id = current_user.id
+    else:
+        listing.status = "rejected"
+        listing.approval_status = "rejected"
+        listing.moderation_status = "rejected"
+        listing.moderated_at = now
+        listing.moderator_id = current_user.id
+        listing.rejected_at = now
     db.add(listing)
     db.commit()
     db.refresh(listing)
