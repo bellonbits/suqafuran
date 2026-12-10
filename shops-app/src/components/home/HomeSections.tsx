@@ -265,11 +265,13 @@ export interface TopSellingTab {
   extras?: (l: Listing) => { discountPercent?: number; originalPrice?: number };
 }
 
-export const TopSelling: React.FC<{ tabs: TopSellingTab[]; categoryNameById: Record<number, string> }> = ({ tabs, categoryNameById }) => {
+export const TopSelling: React.FC<{ tabs: TopSellingTab[]; categoryNameById: Record<number, string>; loading?: boolean }> = ({ tabs, categoryNameById, loading = false }) => {
   const translate = useT();
   const [active, setActive] = useState(tabs[0]?.key);
   const tab = tabs.find((t) => t.key === active) ?? tabs[0];
   if (!tab) return null;
+
+  const showSkeletons = loading && tab.listings.length === 0;
 
   return (
     <section>
@@ -303,16 +305,24 @@ export const TopSelling: React.FC<{ tabs: TopSellingTab[]; categoryNameById: Rec
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-6">
-        {tab.listings.slice(0, 12).map((listing, i) => (
-          <ListingCard
-            key={`${tab.key}-${listing.id}`}
-            listing={listing}
-            categoryName={categoryNameById[listing.category_id]}
-            delay={i * 0.02}
-            priority={i === 0}
-            {...tab.extras?.(listing)}
-          />
-        ))}
+        {showSkeletons
+          ? Array.from({ length: 6 }).map((_, idx) => (
+              <div key={`skel-${idx}`} className="rounded-xl border border-gray-100 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-2.5 animate-pulse">
+                <div className="w-full aspect-square rounded-lg bg-slate-100 dark:bg-neutral-800" />
+                <div className="mt-2.5 h-3.5 w-3/4 rounded bg-slate-100 dark:bg-neutral-800" />
+                <div className="mt-1.5 h-4 w-1/2 rounded bg-slate-100 dark:bg-neutral-800" />
+              </div>
+            ))
+          : tab.listings.slice(0, 12).map((listing, i) => (
+              <ListingCard
+                key={`${tab.key}-${listing.id}`}
+                listing={listing}
+                categoryName={categoryNameById[listing.category_id]}
+                delay={i * 0.02}
+                priority={i === 0}
+                {...tab.extras?.(listing)}
+              />
+            ))}
       </div>
     </section>
   );

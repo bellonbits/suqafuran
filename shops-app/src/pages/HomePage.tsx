@@ -313,7 +313,7 @@ export default function HomePage() {
 
                 {/* ── Top Selling ─────────────────────────────────────────── */}
                 <div className="mt-12 md:mt-14">
-                    <TopSelling tabs={topSellingTabs} categoryNameById={categoryNameById} />
+                    <TopSelling tabs={topSellingTabs} categoryNameById={categoryNameById} loading={loading} />
                 </div>
 
                 {/* ── Admin-managed promo banners (below the fold) ───────── */}

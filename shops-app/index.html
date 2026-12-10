@@ -48,13 +48,46 @@
     </script>
     <!-- End Google Analytics & Tag Manager stub -->
 
-    <!-- Fonts & Cloudinary preconnect + non-blocking Google Fonts stylesheet -->
+    <!-- Fonts, API & Cloudinary preconnect + non-blocking Google Fonts stylesheet -->
+    <link rel="preconnect" href="https://app.suqafuran.com" crossorigin />
+    <link rel="dns-prefetch" href="https://app.suqafuran.com" />
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="dns-prefetch" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" /></noscript>
+    <!-- Start fetching hero banners in parallel with JS bundles on homepage so the LCP image starts downloading immediately -->
+    <script>
+      (function () {
+        try {
+          if (window.location.pathname !== '/' && window.location.pathname !== '') return;
+          var p = fetch('https://app.suqafuran.com/api/v1/advertising/active-banners?placement=hero', { mode: 'cors' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (banners) {
+              if (Array.isArray(banners) && banners.length > 0) {
+                var b = banners[0];
+                var raw = (window.innerWidth < 640 && b.mobile_image_url) ? b.mobile_image_url : b.image_url;
+                if (raw && raw.indexOf('res.cloudinary.com') !== -1 && raw.indexOf('/image/upload/') !== -1 && !/\.gif($|\?)/i.test(raw)) {
+                  var w = window.innerWidth < 640 ? 640 : 1080;
+                  raw = raw.replace('/image/upload/', '/image/upload/c_limit,w_' + w + ',q_auto,f_auto/');
+                }
+                if (raw) {
+                  var link = document.createElement('link');
+                  link.rel = 'preload';
+                  link.as = 'image';
+                  link.href = raw;
+                  link.setAttribute('fetchpriority', 'high');
+                  document.head.appendChild(link);
+                }
+              }
+              return banners;
+            })
+            .catch(function () { return null; });
+          window.__SQF_HERO_BANNERS_PROMISE__ = p;
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />

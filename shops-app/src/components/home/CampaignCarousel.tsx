@@ -134,7 +134,7 @@ function getOptimizedBannerUrl(rawUrl?: string, width = 1200): string | undefine
       if (versionMatch && versionMatch.index !== undefined && versionMatch.index > 0) {
         rest = rest.substring(versionMatch.index);
       }
-      return `${prefix}c_fill,g_auto,w_${width},q_auto,f_auto/${rest}`;
+      return `${prefix}c_limit,w_${width},q_auto,f_auto/${rest}`;
     }
     return optimizeCloudinaryUrl(resolved, { width, quality: 'auto', fetch_format: 'auto' }) || resolved;
   }
@@ -228,6 +228,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
       return [];
     }
   });
+  const [bannersSettled, setBannersSettled] = useState<boolean>(() => customBanners.length > 0);
 
   useEffect(() => {
     let mounted = true;
@@ -245,6 +246,8 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
         }
       } catch (err) {
         console.error('Failed to load hero banners', err);
+      } finally {
+        if (mounted) setBannersSettled(true);
       }
     };
 
@@ -334,9 +337,9 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     }
   };
 
-  if (count === 0) {
+  if (count === 0 || (!bannersSettled && customBanners.length === 0)) {
     return (
-      <div className="relative w-full aspect-video aspect-[16/9] rounded-2xl bg-slate-100 dark:bg-neutral-900 animate-pulse" />
+      <div className="relative w-full aspect-video aspect-[16/9] rounded-2xl bg-[#eaf6ff] dark:bg-neutral-900 animate-pulse" />
     );
   }
 
@@ -370,17 +373,19 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
             <img
               src={image}
               alt={banner?.title || category.name || 'Suqafuran Promotion'}
+              width={1080}
+              height={608}
               draggable={false}
               loading={safeIndex === 0 ? 'eager' : 'lazy'}
               decoding="async"
-              {...(safeIndex === 0 ? ({ fetchpriority: 'high' } as any) : {})}
+              {...(safeIndex === 0 ? ({ fetchpriority: 'high' } as any) : ({ fetchpriority: 'low' } as any))}
               onError={(e) => {
                 const target = e.currentTarget;
                 if (banner?.image_url && target.src !== banner.image_url) {
                   target.src = banner.image_url;
                 }
               }}
-              className="w-full h-full object-cover object-center select-none transition-transform duration-700 group-hover:scale-[1.01]"
+              className="w-full h-full object-contain bg-[#eaf6ff] dark:bg-neutral-900 select-none transition-transform duration-700 group-hover:scale-[1.01]"
             />
           </picture>
         </div>

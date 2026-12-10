@@ -96,6 +96,13 @@ export const advertisingService = {
    */
   async getActiveBanners(placement?: 'hero' | 'sponsored'): Promise<HomepageBanner[]> {
     try {
+      if (placement === 'hero' && typeof window !== 'undefined' && (window as any).__SQF_HERO_BANNERS_PROMISE__) {
+        const prefetched = await (window as any).__SQF_HERO_BANNERS_PROMISE__;
+        (window as any).__SQF_HERO_BANNERS_PROMISE__ = null;
+        if (Array.isArray(prefetched) && prefetched.length > 0) {
+          return prefetched;
+        }
+      }
       const response = await api.get('/advertising/active-banners', {
         params: placement ? { placement } : undefined,
       });
