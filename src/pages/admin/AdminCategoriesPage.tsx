@@ -9,7 +9,7 @@ import {
     Plus, Trash2, Folder, Loader2, AlertCircle, Edit2,
     ChevronDown, ChevronRight, Image as ImageIcon, Upload, X, Check
 } from 'lucide-react';
-import * as LucideIcons from 'lucide-react';
+import { getCategoryIcon } from '../../utils/categoryIcons';
 import { getImageUrl } from '../../utils/imageUtils';
 import { useLanguageField } from '../../hooks/useLanguageField';
 
@@ -130,8 +130,7 @@ const AdminCategoriesPage: React.FC = () => {
     };
 
     const renderIcon = (iconName: string) => {
-        // @ts-ignore
-        const Icon = LucideIcons[iconName.charAt(0).toUpperCase() + iconName.slice(1)] || Folder;
+        const Icon = getCategoryIcon(iconName) || Folder;
         return <Icon className="w-5 h-5" />;
     };
 

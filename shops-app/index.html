@@ -13,21 +13,22 @@
     <title>Suqafuran - Africa's Marketplace</title>
     <meta name="description" content="Buy and sell locally on Suqafuran -- browse thousands of products from local sellers and shops, or list your own." />
 
-    <!-- Google Consent Mode v2 & Google Tag Manager -->
+    <!-- Google Tag Manager & GA4 Consent Mode v2 (queued inline; external scripts deferred until after load/idle so they never block FCP/LCP/TBT) -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
+      window.gtag = gtag;
 
-      // Initialize Google Consent Mode v2 with defaults or stored user preferences
-      var defaultAnalytics = 'denied';
-      var defaultAds = 'denied';
+      // Initialize Google Consent Mode v2 with defaults (granted for active traffic, updated by user preference)
+      var defaultAnalytics = 'granted';
+      var defaultAds = 'granted';
       try {
         var stored = localStorage.getItem('suqafuran_cookie_consent');
         if (stored) {
           var parsed = JSON.parse(stored);
           if (parsed && parsed.preferences) {
-            if (parsed.preferences.analytics) defaultAnalytics = 'granted';
-            if (parsed.preferences.marketing) defaultAds = 'granted';
+            defaultAnalytics = parsed.preferences.analytics ? 'granted' : 'denied';
+            defaultAds = parsed.preferences.marketing ? 'granted' : 'denied';
           }
         }
       } catch (e) {}
@@ -41,15 +42,19 @@
       });
 
       gtag('js', new Date());
+      gtag('config', 'G-G4CJHXZ34Y', {
+        'send_page_view': false // Dynamic SPA router sends page_view with exact route/path
+      });
     </script>
-    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MW2MX5W9"></script>
-    <!-- End Google Tag Manager -->
+    <!-- End Google Analytics & Tag Manager stub -->
 
-    <!-- Nearly every image on this site is served from Cloudinary --
-         warming up the connection (DNS + TLS) before the first image
-         request actually fires shaves real time off image load. -->
+    <!-- Fonts & Cloudinary preconnect + non-blocking Google Fonts stylesheet -->
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" /></noscript>
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
@@ -89,30 +94,61 @@
   </head>
   <body class="antialiased bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B132B] dark:text-[#F8FAFC] overflow-x-hidden">
     <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MW2MX5W9"
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PGPLCDG6"
     height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <!-- End Google Tag Manager (noscript) -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
 
-    <!-- Mixpanel analytics -- moved out of <head> and loaded after the app
-         entry script. This inline block used to run synchronously during
-         HTML parsing before any page content, contributing directly to the
-         "render-blocking requests" Lighthouse finding; the library file
-         itself was already fetched async, only this stub/init block
-         wasn't. Session recording still starts effectively immediately
-         (this fires as soon as the browser reaches end of body, well
-         before full page load), it's just no longer ahead of the content
-         the visitor actually came to see. -->
+    <!-- Third-party analytics (GA4, GTM, Mixpanel) queue events immediately in memory
+         and fetch their external scripts after initial load + idle so they never contend
+         with FCP, LCP, or TBT on slow mobile networks. -->
     <script type="text/javascript">
       (function(e,c){if(!c.__SV){var l,h;window.mixpanel=c;c._i=[];c.init=function(q,r,f){function t(d,a){var g=a.split(".");2==g.length&&(d=d[g[0]],a=g[1]);d[a]=function(){d.push([a].concat(Array.prototype.slice.call(arguments,0)))}}var b=c;"undefined"!==typeof f?b=c[f]=[]:f="mixpanel";b.people=b.people||[];b.toString=function(d){var a="mixpanel";"mixpanel"!==f&&(a+="."+f);d||(a+=" (stub)");return a};b.people.toString=function(){return b.toString(1)+".people (stub)"};l="disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders start_session_recording stop_session_recording people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" ");
-      for(h=0;h<l.length;h++)t(b,l[h]);var n="set set_once union unset remove delete".split(" ");b.get_group=function(){function d(p){a[p]=function(){b.push([g,[p].concat(Array.prototype.slice.call(arguments,0))])}}for(var a={},g=["get_group"].concat(Array.prototype.slice.call(arguments,0)),m=0;m<n.length;m++)d(n[m]);return a};c._i.push([q,r,f])};c.__SV=1.2;var k=e.createElement("script");k.type="text/javascript";k.async=!0;k.src="undefined"!==typeof MIXPANEL_CUSTOM_LIB_URL?MIXPANEL_CUSTOM_LIB_URL:"file:"===
-      e.location.protocol&&"//cdn.mxpnl.com/libs/mixpanel-2-latest.min.js".match(/^\/\//)?"https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js":"//cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";e=e.getElementsByTagName("script")[0];e.parentNode.insertBefore(k,e)}})(document,window.mixpanel||[])
+      for(h=0;h<l.length;h++)t(b,l[h]);var n="set set_once union unset remove delete".split(" ");b.get_group=function(){function d(p){a[p]=function(){b.push([g,[p].concat(Array.prototype.slice.call(arguments,0))])}}for(var a={},g=["get_group"].concat(Array.prototype.slice.call(arguments,0)),m=0;m<n.length;m++)d(n[m]);return a};c._i.push([q,r,f])};c.__SV=1.2;}})(document,window.mixpanel||[]);
 
       mixpanel.init('e40e37bb912cdc3c77abf7817c246c19', {
         autocapture: true,
-        record_sessions_percent: 100,
-      })
+        record_sessions_percent: 20,
+      });
+
+      (function () {
+        var loaded = false;
+        function loadAnalyticsScripts() {
+          if (loaded) return;
+          loaded = true;
+          var sGtag = document.createElement('script');
+          sGtag.async = true;
+          sGtag.src = 'https://www.googletagmanager.com/gtag/js?id=G-G4CJHXZ34Y';
+          document.head.appendChild(sGtag);
+
+          window.dataLayer = window.dataLayer || [];
+          window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+          var sGtm = document.createElement('script');
+          sGtm.async = true;
+          sGtm.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-PGPLCDG6';
+          document.head.appendChild(sGtm);
+
+          var sMp = document.createElement('script');
+          sMp.async = true;
+          sMp.src = 'https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js';
+          document.head.appendChild(sMp);
+        }
+
+        function scheduleLoad() {
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(loadAnalyticsScripts, { timeout: 2500 });
+          } else {
+            setTimeout(loadAnalyticsScripts, 1500);
+          }
+        }
+
+        if (document.readyState === 'complete') {
+          scheduleLoad();
+        } else {
+          window.addEventListener('load', scheduleLoad, { once: true });
+        }
+      })();
     </script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, Sun, Moon, MapPin, Plus, Bell, User, Menu, X, LogOut, Store, Heart, LayoutDashboard, Shield, MessageSquare, Settings, ChevronRight, CircleUser, Home, ShoppingBag, ShoppingCart, Sparkles, Package, LayoutGrid, Bookmark, HelpCircle, ShieldCheck, FileText } from 'lucide-react';
@@ -12,11 +12,13 @@ import { useRealtimeStore } from '../../store/useRealtime';
 import { useMobileMenuStore } from '../../store/useMobileMenu';
 import { useCart } from '../../store/useCart';
 import { useT } from '../../lib/i18n';
-import { LocationPickerModal } from './LocationPickerModal';
-import NotificationCenter from '../NotificationCenter';
 import { NotificationBell } from './NotificationBell';
 import api, { resolveMediaUrl } from '../../services/api';
 import { UniversalSearchBar } from '../search/UniversalSearchBar';
+
+const LocationPickerModal = lazy(() =>
+    import('./LocationPickerModal').then((m) => ({ default: m.LocationPickerModal }))
+);
 
 export const Header: React.FC = () => {
     const router = useRouter();
@@ -439,11 +441,15 @@ export const Header: React.FC = () => {
                 </div>
             </header>
 
-            {/* Location Modal - Outside header for proper fixed positioning */}
-            <LocationPickerModal
-                isOpen={isLocationModalOpen}
-                onClose={() => setIsLocationModalOpen(false)}
-            />
+            {/* Location Modal - Only downloaded and mounted when opened */}
+            {isLocationModalOpen && (
+                <Suspense fallback={null}>
+                    <LocationPickerModal
+                        isOpen={isLocationModalOpen}
+                        onClose={() => setIsLocationModalOpen(false)}
+                    />
+                </Suspense>
+            )}
 
             {/* Modern Mobile Slide-over Drawer */}
             {isMobileMenuOpen && (

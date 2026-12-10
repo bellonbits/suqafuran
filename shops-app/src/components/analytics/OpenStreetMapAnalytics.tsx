@@ -53,11 +53,37 @@ export function OpenStreetMapAnalytics({
 
   const cities = data?.cities && data.cities.length > 0 ? data.cities : defaultCities;
 
-  // Initialize Leaflet Map
+  // Dynamically load Leaflet CSS/JS only when this map analytics component mounts
   useEffect(() => {
     let checkInterval: any = null;
+    let cancelled = false;
+
+    const ensureLeafletAssets = () => {
+      if (typeof document === 'undefined') return;
+      if (!document.getElementById('leaflet-css-cdn')) {
+        const link = document.createElement('link');
+        link.id = 'leaflet-css-cdn';
+        link.rel = 'stylesheet';
+        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        link.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+        link.crossOrigin = '';
+        document.head.appendChild(link);
+      }
+      if (!(window as any).L && !document.getElementById('leaflet-js-cdn')) {
+        const script = document.createElement('script');
+        script.id = 'leaflet-js-cdn';
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+        script.crossOrigin = '';
+        script.async = true;
+        document.head.appendChild(script);
+      }
+    };
+
+    ensureLeafletAssets();
 
     const initMap = () => {
+      if (cancelled) return false;
       const L = (window as any).L;
       if (!L || !mapContainerRef.current) return false;
 
@@ -90,10 +116,11 @@ export function OpenStreetMapAnalytics({
         if (initMap()) {
           clearInterval(checkInterval);
         }
-      }, 300);
+      }, 200);
     }
 
     return () => {
+      cancelled = true;
       if (checkInterval) clearInterval(checkInterval);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();

@@ -159,8 +159,8 @@ export function buildCampaignSlides(
       h2 = banner.subtitle ? 'Exclusive' : 'Deal';
     }
 
-    const desktopImg = getOptimizedBannerUrl(banner.image_url, 1200);
-    const mobileImg = getOptimizedBannerUrl(banner.mobile_image_url || banner.image_url, 750);
+    const desktopImg = getOptimizedBannerUrl(banner.image_url, 1080);
+    const mobileImg = getOptimizedBannerUrl(banner.mobile_image_url || banner.image_url, 640);
 
     return {
       category: {
@@ -296,20 +296,22 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  // Preload all banner images immediately on mount and on slide updates so transitions are instantaneous
+  // Preload ONLY the next upcoming slide after idle so the active LCP hero image gets full bandwidth
   useEffect(() => {
-    if (!slides || slides.length === 0) return;
-    slides.forEach((s) => {
-      if (s.image) {
+    if (!slides || slides.length < 2) return;
+    const nextIdx = (index + 1) % slides.length;
+    const nextSlide = slides[nextIdx];
+    if (!nextSlide) return;
+    const timer = window.setTimeout(() => {
+      const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 640;
+      const targetSrc = isSmallScreen ? (nextSlide.mobileImage || nextSlide.image) : nextSlide.image;
+      if (targetSrc) {
         const img = new Image();
-        img.src = s.image;
+        img.src = targetSrc;
       }
-      if (s.mobileImage && s.mobileImage !== s.image) {
-        const mImg = new Image();
-        mImg.src = s.mobileImage;
-      }
-    });
-  }, [slides]);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [slides, index]);
 
   const safeIndex = count > 0 ? index % count : 0;
   const currentSlide = slides[safeIndex];
@@ -436,6 +438,9 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
                 src={image}
                 alt={category.name}
                 draggable={false}
+                loading={safeIndex === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                {...(safeIndex === 0 ? ({ fetchpriority: 'high' } as any) : ({ fetchpriority: 'low' } as any))}
                 className="relative z-10 w-full h-full rounded-full object-cover shadow-lg border-2 border-white dark:border-neutral-800"
                 style={{ objectPosition: safeCampaign.focus ?? 'center' }}
               />

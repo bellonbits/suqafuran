@@ -1,20 +1,21 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-dom'
-import { Onboarding, hasSeenOnboarding } from './components/Onboarding'
 import { isCapacitorApp } from './lib/capacitor-utils'
 import { configureStatusBar } from './lib/status-bar'
 import { pushNotificationsService } from './services/push-notifications'
 import { Header } from './components/shared/Header'
-import { Footer } from './components/shared/Footer'
-import { AuthModal } from './components/shared/AuthModal'
-import { AISupportChat } from './components/shared/AISupportChat'
-import { CookieConsentBanner } from './components/shared/CookieConsentBanner'
-import { MobileAppPrompt } from './components/shared/MobileAppPrompt'
 import { trackPageView, initConsentModeListener, captureAcquisitionChannel } from './lib/analytics'
 import { visitorIntelligence } from './lib/visitorIntelligence'
 import ProtectedRoute from './components/ProtectedRoute'
 import { SellerLayout } from './components/SellerLayout'
 import HomePage from './pages/HomePage'
+
+const Onboarding = lazy(() => import('./components/Onboarding'))
+const Footer = lazy(() => import('./components/shared/Footer').then((m) => ({ default: m.Footer })))
+const AuthModal = lazy(() => import('./components/shared/AuthModal').then((m) => ({ default: m.AuthModal })))
+const AISupportChat = lazy(() => import('./components/shared/AISupportChat').then((m) => ({ default: m.AISupportChat })))
+const CookieConsentBanner = lazy(() => import('./components/shared/CookieConsentBanner').then((m) => ({ default: m.CookieConsentBanner })))
+const MobileAppPrompt = lazy(() => import('./components/shared/MobileAppPrompt').then((m) => ({ default: m.MobileAppPrompt })))
 const ShopsPage = lazy(() => import('./pages/ShopsPage'))
 const ShopDetailPage = lazy(() => import('./pages/ShopDetailPage'))
 const CategoryPage = lazy(() => import('./pages/CategoryPage'))
@@ -145,11 +146,17 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           <main className="flex-1 min-w-0 flex flex-col w-full">
             {children}
           </main>
-          {!isChatRoute && <Footer />}
+          {!isChatRoute && (
+            <Suspense fallback={null}>
+              <Footer />
+            </Suspense>
+          )}
         </div>
       </div>
-      <AuthModal />
-      {!isChatRoute && <AISupportChat />}
+      <Suspense fallback={null}>
+        <AuthModal />
+        {!isChatRoute && <AISupportChat />}
+      </Suspense>
     </div>
   )
 }
@@ -186,7 +193,14 @@ function AnalyticsTracker() {
 
 export default function App() {
   const navigate = useNavigate()
-  const [showOnboarding, setShowOnboarding] = useState(() => isCapacitorApp() && !hasSeenOnboarding())
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    if (!isCapacitorApp()) return false
+    try {
+      return localStorage.getItem('onboarding_seen') !== 'true'
+    } catch {
+      return false
+    }
+  })
 
   useEffect(() => {
     configureStatusBar()
@@ -216,15 +230,21 @@ export default function App() {
   }, [])
 
   if (showOnboarding) {
-    return <Onboarding onComplete={() => setShowOnboarding(false)} />
+    return (
+      <Suspense fallback={null}>
+        <Onboarding onComplete={() => setShowOnboarding(false)} />
+      </Suspense>
+    )
   }
 
   return (
     <>
     <ScrollToTop />
     <AnalyticsTracker />
-    <CookieConsentBanner />
-    <MobileAppPrompt />
+    <Suspense fallback={null}>
+      <CookieConsentBanner />
+      <MobileAppPrompt />
+    </Suspense>
     <Suspense fallback={<RouteLoadingFallback />}>
     <Routes>
       {/* Marketplace Pages */}

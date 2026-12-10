@@ -105,9 +105,9 @@ export default function HomePage() {
             try {
                 const [cats, listings, shopsData] = await Promise.all([
                     listingsService.getCategories(),
-                    // Shared pool for every "Top Selling" tab.
-                    listingsService.getListings({ limit: 200 }),
-                    listingsService.getShops({ limit: 30 }),
+                    // Shared pool for every "Top Selling" tab (48 items is plenty for 12 per tab without a huge JSON payload).
+                    listingsService.getListings({ limit: 48 }),
+                    listingsService.getShops({ limit: 16 }),
                 ]);
                 setCategories(cats || []);
                 setPool(listings || []);
@@ -148,17 +148,26 @@ export default function HomePage() {
 
     useEffect(() => {
         if (topCategories.length === 0) return;
+        let cancelled = false;
         const top = topCategories.slice(0, TOP_CATEGORY_COUNT);
-        Promise.all(
-            top.map((cat) =>
-                // Same request the category page makes, so these top
-                // categories open instantly from cache. Also a bigger-than-
-                // displayed pool for the carousels to rotate through.
-                listingsService.getListings(listingsService.categoryPageParams(cat.slug)).then((data) => [cat.id, data] as const)
+        const timer = window.setTimeout(() => {
+            Promise.all(
+                top.map((cat) =>
+                    // Same request the category page makes, so these top
+                    // categories open instantly from cache. Also a bigger-than-
+                    // displayed pool for the carousels to rotate through.
+                    listingsService.getListings(listingsService.categoryPageParams(cat.slug)).then((data) => [cat.id, data] as const)
+                )
             )
-        )
-            .then((results) => setCategoryListings(Object.fromEntries(results)))
-            .catch((err) => console.error('Failed to load category listings:', err));
+                .then((results) => {
+                    if (!cancelled) setCategoryListings(Object.fromEntries(results));
+                })
+                .catch((err) => console.error('Failed to load category listings:', err));
+        }, 350);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
         // Only needs to re-run when the set of top categories actually changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [topCategories.map((c) => c.id).join(',')]);
@@ -307,8 +316,8 @@ export default function HomePage() {
                     <TopSelling tabs={topSellingTabs} categoryNameById={categoryNameById} />
                 </div>
 
-                {/* ── Admin-managed promo banners ─────────────────────────── */}
-                <div className="mt-12">
+                {/* ── Admin-managed promo banners (below the fold) ───────── */}
+                <div className="mt-12 heavy-section-deferred">
                     <HomepageBannerRotation
                         pair
                         secondary={
@@ -330,13 +339,15 @@ export default function HomePage() {
 
                 {/* ── Popular Shops ───────────────────────────────────────── */}
                 {popularShops.length > 0 && (
-                    <ProductCarouselSection title={t('Popular Shops')} viewAllHref="/shops">
-                        {popularShops.map((shop, i) => (
-                            <div key={shop.id} className={SHOP_CARD_WIDTH}>
-                                <ShopCard shop={shop} index={i} hideRating />
-                            </div>
-                        ))}
-                    </ProductCarouselSection>
+                    <div className="heavy-section-deferred">
+                        <ProductCarouselSection title={t('Popular Shops')} viewAllHref="/shops">
+                            {popularShops.map((shop, i) => (
+                                <div key={shop.id} className={SHOP_CARD_WIDTH}>
+                                    <ShopCard shop={shop} index={i} hideRating />
+                                </div>
+                            ))}
+                        </ProductCarouselSection>
+                    </div>
                 )}
 
                 {/* ── Per-category carousels ───────────────────────────── */}
@@ -345,17 +356,19 @@ export default function HomePage() {
                     if (!listings || listings.length === 0) return null;
                     const catTitle = field(cat.name_en, cat.name_so) || cat.name_en;
                     return (
-                        <ProductCarouselSection key={cat.id} title={catTitle} viewAllHref={`/${cat.slug}`}>
-                            {listings.map((listing, i) => (
-                                <div key={listing.id} className={PRODUCT_CARD_WIDTH}>
-                                    <ListingCard
-                                        listing={listing}
-                                        categoryName={catTitle}
-                                        delay={i * 0.03}
-                                    />
-                                </div>
-                            ))}
-                        </ProductCarouselSection>
+                        <div key={cat.id} className="heavy-section-deferred">
+                            <ProductCarouselSection title={catTitle} viewAllHref={`/${cat.slug}`}>
+                                {listings.map((listing, i) => (
+                                    <div key={listing.id} className={PRODUCT_CARD_WIDTH}>
+                                        <ListingCard
+                                            listing={listing}
+                                            categoryName={catTitle}
+                                            delay={i * 0.03}
+                                        />
+                                    </div>
+                                ))}
+                            </ProductCarouselSection>
+                        </div>
                     );
                 })}
 
