@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MessageSquare, ShoppingBag, ShieldCheck, Bell, X, CheckCircle, AlertCircle } from 'lucide-react';
 import { useRealtimeStore } from '../../store/useRealtime';
+import { PUSH_RECEIVED_EVENT } from '../../services/push-notifications';
+import { parseDeepLink } from '../../services/deepLink';
 import { parseServerDate } from '../../utils/date';
 import { SenderAvatar, VerifiedBadge } from './SenderAvatar';
 
@@ -130,6 +132,51 @@ export function NotificationToast() {
 
         return () => clearTimeout(timer);
     }, [lastEvent]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onPushReceived = (event: Event) => {
+            const detail = (event as CustomEvent<any>).detail || {};
+            const data = (detail.data || {}) as Record<string, any>;
+            const eventType = String(data.type || 'push').toLowerCase();
+
+            if (eventType === 'message' && window.location.pathname.startsWith('/messages')) {
+                const activeChatUserId = new URLSearchParams(window.location.search).get('userId');
+                if (!data.sender_id || String(activeChatUserId) === String(data.sender_id)) {
+                    return;
+                }
+            }
+
+            const rawPath = data.path || data.action_url || data.url;
+            let actionUrl = rawPath ? (parseDeepLink(String(rawPath)) || String(rawPath)) : undefined;
+            if (!actionUrl) {
+                if (data.sender_id) actionUrl = `/messages?userId=${data.sender_id}`;
+                else if (data.order_id) actionUrl = `/orders?orderId=${data.order_id}`;
+                else if (data.listing_id) actionUrl = `/listing/${data.listing_id}`;
+            }
+
+            const id = `push-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const toast: ToastItem = {
+                id,
+                type: eventType,
+                senderName: detail.title || data.title || 'Suqafuran',
+                avatar: data.image || data.avatar || null,
+                tag: eventType === 'order' ? 'Order' : eventType === 'message' ? 'Chat' : eventType === 'security' ? 'Security' : null,
+                message: detail.body || data.body || 'You have a new notification',
+                actionUrl,
+                icon: <Bell className="w-5 h-5 text-sky-500" />,
+                avatarBg: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400',
+            };
+
+            setToasts((prev) => [toast, ...prev].slice(0, 3));
+            setTimeout(() => {
+                setToasts((prev) => prev.filter((t) => t.id !== id));
+            }, 5500);
+        };
+
+        window.addEventListener(PUSH_RECEIVED_EVENT, onPushReceived);
+        return () => window.removeEventListener(PUSH_RECEIVED_EVENT, onPushReceived);
+    }, []);
 
     const handleToastClick = (toast: ToastItem) => {
         setToasts((prev) => prev.filter((t) => t.id !== toast.id));

@@ -27,12 +27,13 @@ export const useAuthStore = create<AuthState>()(
                 if (!current.isAuthenticated && !current.token) {
                     return; // Already logged out, prevent redundant or recursive cleanup
                 }
+                const activeToken = current.token;
                 resetAnalytics();
                 // Clear state immediately so subsequent interceptor checks see not authenticated
                 set({ user: null, token: null, isAuthenticated: false });
                 try {
                     import('../services/push-notifications').then(({ pushNotificationsService }) => {
-                        pushNotificationsService.unregisterDeviceToken();
+                        pushNotificationsService.unregisterDeviceToken(activeToken || undefined);
                     }).catch(() => {});
                 } catch {}
             },

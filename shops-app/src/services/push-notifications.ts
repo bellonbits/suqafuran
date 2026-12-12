@@ -2,6 +2,9 @@ import { PushNotifications, Token, ActionPerformed, PushNotificationSchema } fro
 import { Capacitor } from '@capacitor/core';
 import api from './api';
 import { useAuthStore } from '@/store/useAuth';
+import { parseDeepLink } from './deepLink';
+
+export const PUSH_RECEIVED_EVENT = 'suqafuran:push-received';
 
 class PushNotificationsService {
   private isInitialized = false;
@@ -31,7 +34,7 @@ class PushNotificationsService {
     try {
       let permission = await PushNotifications.checkPermissions();
 
-      if (permission.receive === 'prompt') {
+      if (permission.receive === 'prompt' || permission.receive === 'prompt-with-rationale') {
         permission = await PushNotifications.requestPermissions();
       }
 
@@ -40,10 +43,20 @@ class PushNotificationsService {
         return;
       }
 
-      // Register with Apple (APNs) or Google (FCM)
-      await PushNotifications.register();
+      if (Capacitor.getPlatform() === 'android') {
+        await PushNotifications.createChannel({
+          id: 'suqafuran_alerts',
+          name: 'Suqafuran Alerts',
+          description: 'Messages, order updates, and account alerts from Suqafuran',
+          importance: 5,
+          visibility: 1,
+          sound: 'default',
+          vibration: true,
+        }).catch(() => null);
+      }
 
-      // Listen for registration token
+      // Register with Apple (APNs) or Google (FCM). Listeners must be attached
+      // before register() so the first token event is never missed.
       PushNotifications.addListener('registration', async (token: Token) => {
         console.log('[Push] Device registration token:', token.value);
         this.currentToken = token.value;
@@ -56,6 +69,9 @@ class PushNotificationsService {
       // Listen for foreground push notifications
       PushNotifications.addListener('pushNotificationReceived', (notification: PushNotificationSchema) => {
         console.log('[Push] Foreground notification received:', notification);
+        try {
+          window.dispatchEvent(new CustomEvent(PUSH_RECEIVED_EVENT, { detail: notification }));
+        } catch {}
       });
 
       // Handle notification tap / action
@@ -67,6 +83,8 @@ class PushNotificationsService {
       PushNotifications.addListener('registrationError', (error: any) => {
         console.error('[Push] Registration error:', error);
       });
+
+      await PushNotifications.register();
 
       this.isInitialized = true;
       console.log('[Push] Push notification service initialized');
@@ -97,20 +115,29 @@ class PushNotificationsService {
     }
   }
 
-  async unregisterDeviceToken() {
+  async unregisterDeviceToken(authToken?: string) {
     try {
-      const token = useAuthStore.getState().token;
+      const token = authToken || useAuthStore.getState().token;
       if (token) {
-        await api.delete('/users/me/device-token').catch(() => null);
+        const headers = { Authorization: `Bearer ${token}` };
+        await Promise.all([
+          api.delete('/users/me/device-token', { headers }).catch(() => null),
+          api.delete('/notifications/device-token', { headers }).catch(() => null),
+        ]);
       }
       this.currentToken = null;
       try {
         localStorage.removeItem('device_push_token');
       } catch {}
+      await PushNotifications.removeAllDeliveredNotifications().catch(() => null);
       console.log('[Push] Device token unregistered');
     } catch (e) {
       console.warn('[Push] Error unregistering token:', e);
     }
+  }
+
+  getToken(): string | null {
+    return this.currentToken;
   }
 
   handleNotificationTap(notification: any) {
@@ -118,10 +145,11 @@ class PushNotificationsService {
     const path = data.path || data.action_url || data.url;
 
     if (path) {
+      const normalized = parseDeepLink(String(path)) || path;
       if (this.navigateHandler) {
-        this.navigateHandler(path);
+        this.navigateHandler(normalized);
       } else {
-        window.location.href = path;
+        window.location.href = normalized;
       }
       return;
     }
@@ -136,6 +164,10 @@ class PushNotificationsService {
       else window.location.href = target;
     } else if (data.type === 'listing' || data.listing_id) {
       const target = `/listing/${data.listing_id}`;
+      if (this.navigateHandler) this.navigateHandler(target);
+      else window.location.href = target;
+    } else if (data.type === 'account' || data.type === 'security' || data.type === 'verification') {
+      const target = data.type === 'verification' ? '/seller-dashboard/verification' : '/account';
       if (this.navigateHandler) this.navigateHandler(target);
       else window.location.href = target;
     }

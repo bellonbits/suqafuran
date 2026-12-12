@@ -1,0 +1,23 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appID": "2969422VU2.com.suqafuran.app",
+        "components": [
+          { "/": "/listing/*", "comment": "Listing detail" },
+          { "/": "/shop/*", "comment": "Shop detail" },
+          { "/": "/seller/*", "comment": "Seller shop" },
+          { "/": "/category/*", "comment": "Category browse" },
+          { "/": "/search*", "comment": "Search" },
+          { "/": "/login*", "comment": "Login" },
+          { "/": "/signup*", "comment": "Registration" },
+          { "/": "/register*", "comment": "Registration alias" },
+          { "/": "/reset-password*", "comment": "Password reset" },
+          { "/": "/messages*", "comment": "Messages" },
+          { "/": "/orders*", "comment": "Orders" },
+          { "/": "/*", "comment": "All other app routes" }
+        ]
+      }
+    ]
+  }
+}

@@ -70,5 +70,25 @@
 	<string>This app requires permission to save photos to your library if you choose to download or backup your listing images.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to show you relevant marketplace listings in your area and to set the correct region for your ads.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to sign in to Suqafuran quickly and securely without typing your password.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.suqafuran.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.suqafuran.app</string>
+				<string>suqafuran</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

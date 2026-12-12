@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.suqafuran.app",
+      "sha256_cert_fingerprints": [
+        "9A:7E:E8:06:B9:0A:04:4D:CD:84:77:04:CB:47:BB:F7:04:2A:64:61:95:C1:6F:67:53:63:8B:A1:BA:DE:35:BB"
+      ]
+    }
+  }
+]

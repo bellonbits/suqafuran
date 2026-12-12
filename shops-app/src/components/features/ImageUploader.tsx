@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useRef } from 'react';
-import { Upload, X, Loader2 } from 'lucide-react';
+import { Upload, X, Loader2, Camera, Images } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { imageService } from '../../services/imageService';
+import { cameraService } from '../../services/camera';
 
 import { resolveMediaUrl } from '../../services/api';
 
@@ -19,23 +20,45 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   disabled = false,
 }) => {
   const [images, setImages] = useState<Array<{ url: string; filename: string }>>([]);
+  const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    await uploadFiles(Array.from(e.target.files || []));
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const uploadFiles = async (files: File[]) => {
+    if (files.length === 0) return;
 
     if (images.length + files.length > maxImages) {
       setError(`Maximum ${maxImages} images allowed`);
       return;
     }
 
+    for (const file of files) {
+      const validationError = imageService.validateImage(file);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+
+    const previews = files.map((f) => cameraService.createPreview(f));
+    setPendingPreviews(previews);
+    setUploadProgress(0);
     setLoading(true);
     setError('');
 
     try {
-      const uploadedImages = await imageService.uploadMultipleImages(files);
+      const uploadedImages = await imageService.uploadMultipleImages(files, {
+        onProgress: (percent) => setUploadProgress(percent),
+      });
       const newImages = [...images, ...uploadedImages];
       setImages(newImages);
       onImagesUpload(newImages);
@@ -43,10 +66,31 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
       setError('Failed to upload images. Please try again.');
       console.error('Image upload error:', err);
     } finally {
+      previews.forEach((url) => cameraService.revokePreview(url));
+      setPendingPreviews([]);
+      setUploadProgress(0);
       setLoading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    setError('');
+    try {
+      const file = await cameraService.capturePhoto();
+      if (file) await uploadFiles([file]);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to open the camera.');
+    }
+  };
+
+  const handlePickFromGallery = async () => {
+    setError('');
+    try {
+      const remaining = Math.max(maxImages - images.length, 1);
+      const files = await cameraService.pickFromGallery({ multiple: true, limit: remaining });
+      if (files.length > 0) await uploadFiles(files);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to open the gallery.');
     }
   };
 
@@ -94,9 +138,29 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
         />
 
         {loading ? (
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-8 w-8 text-[#5bc0e8] animate-spin" />
-            <p className="text-sm text-gray-600 dark:text-neutral-300">Uploading...</p>
+            <p className="text-sm font-medium text-gray-700 dark:text-neutral-200">
+              {uploadProgress > 0 ? `Uploading... ${uploadProgress}%` : 'Preparing & compressing...'}
+            </p>
+            <div className="w-48 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#5bc0e8] transition-all duration-200"
+                style={{ width: `${Math.max(uploadProgress, 8)}%` }}
+              />
+            </div>
+            {pendingPreviews.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2 mt-1">
+                {pendingPreviews.map((src, idx) => (
+                  <img
+                    key={idx}
+                    src={src}
+                    alt={`Uploading preview ${idx + 1}`}
+                    className="w-12 h-12 rounded-lg object-cover opacity-75 border border-sky-200 dark:border-sky-800"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <button
@@ -117,6 +181,29 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
           </button>
         )}
       </div>
+
+      {cameraService.isNative() && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={handleTakePhoto}
+            disabled={loading || disabled || images.length >= maxImages}
+            className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-bold text-gray-800 dark:text-neutral-100 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          >
+            <Camera className="h-4 w-4 text-[#5bc0e8]" />
+            Take Photo
+          </button>
+          <button
+            type="button"
+            onClick={handlePickFromGallery}
+            disabled={loading || disabled || images.length >= maxImages}
+            className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-bold text-gray-800 dark:text-neutral-100 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          >
+            <Images className="h-4 w-4 text-[#5bc0e8]" />
+            Choose Photos
+          </button>
+        </div>
+      )}
 
       {error && (
         <motion.div

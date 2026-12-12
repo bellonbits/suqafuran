@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, MapPin, X, Navigation, Loader2, Bookmark, Trash2, LogIn, Star } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { loadGoogleMapsScript } from '../../lib/googleMaps';
+import { locationService } from '../../services/location';
 import { useLocationStore } from '../../store/useLocation';
 import { useAuthStore } from '../../store/useAuth';
 import { useAuthModal } from '../../store/useAuthModal';
@@ -256,6 +258,39 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({ isOpen
     const handleUseCurrentLocation = (forceIpFallback = false) => {
         setPermissionAsked(true);
         setError('');
+
+        // Native apps use the Capacitor Geolocation plugin so Android/iOS show
+        // the OS permission prompt and can use fused/accurate providers.
+        if (Capacitor.isNativePlatform() && !forceIpFallback) {
+            setDetecting(true);
+            locationService
+                .getCurrentLocation()
+                .then(async (result) => {
+                    if (result.coords) {
+                        await resolveAndSetLocation(result.coords.latitude, result.coords.longitude);
+                        return;
+                    }
+                    const ipLoc = await fetchLocationFromIP();
+                    setDetecting(false);
+                    if (ipLoc) {
+                        setLocation(ipLoc.displayName, ipLoc.lat, ipLoc.lng, ipLoc.country);
+                        onClose();
+                    } else {
+                        setError(result.reason || 'Please enable location access in your device settings, or choose a city below.');
+                    }
+                })
+                .catch(async () => {
+                    const ipLoc = await fetchLocationFromIP();
+                    setDetecting(false);
+                    if (ipLoc) {
+                        setLocation(ipLoc.displayName, ipLoc.lat, ipLoc.lng, ipLoc.country);
+                        onClose();
+                    } else {
+                        setError('Could not detect your location. Please pick a city below.');
+                    }
+                });
+            return;
+        }
 
         if (forceIpFallback) {
             setDetecting(true);

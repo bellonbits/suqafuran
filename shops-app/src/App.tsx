@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-
 import { isCapacitorApp } from './lib/capacitor-utils'
 import { configureStatusBar } from './lib/status-bar'
 import { pushNotificationsService } from './services/push-notifications'
+import { useDeepLinks } from './hooks/useDeepLinks'
 import { Header } from './components/shared/Header'
 import { trackPageView, initConsentModeListener, captureAcquisitionChannel } from './lib/analytics'
 import { visitorIntelligence } from './lib/visitorIntelligence'
@@ -206,6 +207,8 @@ export default function App() {
     configureStatusBar()
     pushNotificationsService.initialize((path) => navigate(path))
   }, [navigate])
+
+  useDeepLinks()
 
   // Route-level code splitting keeps the initial bundle small, but it means
   // the very first tap on a product/shop card -- by far the most common

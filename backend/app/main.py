@@ -356,6 +356,68 @@ def root():
     return {"message": "Welcome to Suqafuran API"}
 
 
+# --- Mobile deep linking (Android App Links / iOS Universal Links) ---------
+# These must be served from the domain root over HTTPS with no redirects:
+#   https://app.suqafuran.com/.well-known/assetlinks.json
+#   https://app.suqafuran.com/.well-known/apple-app-site-association
+# `suqafuran.com` / `www.suqafuran.com` are served by the web host, so keep
+# the mirrored copies in public/.well-known in sync with these values.
+_ANDROID_PACKAGE = "com.suqafuran.app"
+_ANDROID_SHA256 = [
+    # Release keystore (android/app/suqafuran.jks). Add the Play Console
+    # "App signing key certificate" SHA-256 as well when using Play App Signing.
+    "9A:7E:E8:06:B9:0A:04:4D:CD:84:77:04:CB:47:BB:F7:04:2A:64:61:95:C1:6F:67:53:63:8B:A1:BA:DE:35:BB",
+]
+_IOS_APP_ID = "2969422VU2.com.suqafuran.app"
+
+_ASSET_LINKS = [
+    {
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": _ANDROID_PACKAGE,
+            "sha256_cert_fingerprints": _ANDROID_SHA256,
+        },
+    }
+]
+
+_APPLE_APP_SITE_ASSOCIATION = {
+    "applinks": {
+        "details": [
+            {
+                "appID": _IOS_APP_ID,
+                "components": [
+                    {"/": "/listing/*", "comment": "Listing detail"},
+                    {"/": "/shop/*", "comment": "Shop detail"},
+                    {"/": "/seller/*", "comment": "Seller shop"},
+                    {"/": "/category/*", "comment": "Category browse"},
+                    {"/": "/search*", "comment": "Search"},
+                    {"/": "/login*", "comment": "Login"},
+                    {"/": "/signup*", "comment": "Registration"},
+                    {"/": "/register*", "comment": "Registration alias"},
+                    {"/": "/reset-password*", "comment": "Password reset"},
+                    {"/": "/messages*", "comment": "Messages"},
+                    {"/": "/orders*", "comment": "Orders"},
+                    {"/": "/*", "comment": "All other app routes"},
+                ],
+            }
+        ]
+    }
+}
+
+
+@app.get("/.well-known/assetlinks.json", include_in_schema=False)
+def android_asset_links():
+    return JSONResponse(content=_ASSET_LINKS)
+
+
+@app.get("/.well-known/apple-app-site-association", include_in_schema=False)
+def apple_app_site_association():
+    # Must be application/json (not text/plain) for iOS to accept it.
+    return JSONResponse(content=_APPLE_APP_SITE_ASSOCIATION)
+
+
+
 @app.get("/health", include_in_schema=False)
 def health():
     """Health probe used by Docker, load balancers, and uptime monitors."""

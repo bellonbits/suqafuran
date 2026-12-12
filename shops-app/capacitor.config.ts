@@ -25,6 +25,9 @@ const config: CapacitorConfig = {
       showSpinner: false,
       fadeOutDuration: 0,
     },
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     // Capacitor's native HTTP bridge reroutes fetch/XHR through Android's
     // native networking. It's a common source of axios seeing a bare
     // "Network Error" (no response at all) for requests that work fine

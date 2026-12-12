@@ -13,6 +13,7 @@ import { listingsService, makeShopSlug } from '@/services/listings';
 import { feedbackService, averageRating } from '@/services/feedback';
 import { analyticsService } from '@/services/analytics';
 import { offersService } from '@/services/offers';
+import { nativeFileService } from '@/services/nativeFiles';
 import { useTrackItemView } from '@/hooks/useViewTracking';
 import { useFavoritesStore } from '@/store/useFavorites';
 import { useCart } from '@/store/useCart';
@@ -404,10 +405,16 @@ export default function ProductDetailPage() {
     const handleNativeShare = async () => {
         if (listing) {
             trackShare({
-                method: navigator.share ? 'native_share' : 'copy_link',
+                method: nativeFileService.isNative() ? 'native_share' : (navigator.share ? 'native_share' : 'copy_link'),
                 content_type: 'listing',
                 item_id: listing.id,
             });
+        }
+        if (nativeFileService.isNative()) {
+            try {
+                await nativeFileService.shareLink(shareUrl, shareTitle);
+            } catch (err) {}
+            return;
         }
         if (navigator.share) {
             try {

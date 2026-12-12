@@ -8,12 +8,13 @@ import {
   CheckCircle2, HelpCircle, Smile, Paperclip, MoreVertical, SlidersHorizontal, 
   CheckCheck, Users, Headphones, Store, Mic, MicOff, Image as ImageIcon, 
   ShieldAlert, AlertTriangle, Trash2, X, Maximize2, ShieldCheck, ChevronRight,
-  ChevronDown
+  ChevronDown, Camera
 } from 'lucide-react';
 import api, { optimizeCloudinaryUrl } from '@/services/api';
 import { listingsService } from '@/services/listings';
 import { dealsService, type Deal } from '@/services/deals';
 import { imageService } from '@/services/imageService';
+import { cameraService } from '@/services/camera';
 import { useChat } from '@/hooks/useChat';
 import { useAuthStore } from '@/store/useAuth';
 import { useCurrencyStore } from '@/store/useCurrency';
@@ -760,9 +761,7 @@ function MessagesPageContent() {
     };
 
     // Image attachment handlers
-    const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    const setAttachmentFile = (file: File) => {
         if (!file.type.startsWith('image/')) {
             alert('Please select an image file (PNG, JPG, WEBP).');
             return;
@@ -772,8 +771,35 @@ function MessagesPageContent() {
             return;
         }
         setSelectedImageFile(file);
-        setSelectedImagePreview(URL.createObjectURL(file));
+        setSelectedImagePreview(cameraService.createPreview(file));
+    };
+
+    const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setAttachmentFile(file);
         if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const handleNativeCapturePhoto = async () => {
+        try {
+            const file = await cameraService.capturePhoto({ quality: 85 });
+            if (file) setAttachmentFile(file);
+        } catch (err: any) {
+            alert(err?.message || 'Unable to capture photo.');
+        }
+    };
+
+    const handleNativePickPhoto = async () => {
+        try {
+            const files = await cameraService.pickFromGallery({ multiple: false, limit: 1 });
+            if (files[0]) setAttachmentFile(files[0]);
+        } catch (err: any) {
+            const msg = String(err?.message || '').toLowerCase();
+            if (!msg.includes('cancel')) {
+                alert(err?.message || 'Unable to choose photo.');
+            }
+        }
     };
 
     const cancelImagePreview = () => {
@@ -1668,7 +1694,7 @@ function MessagesPageContent() {
                                         {/* Attach Image Button */}
                                         <button
                                             type="button"
-                                            onClick={() => fileInputRef.current?.click()}
+                                            onClick={() => (cameraService.isNative() ? handleNativePickPhoto() : fileInputRef.current?.click())}
                                             disabled={isUploadingImage}
                                             className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
                                             aria-label="Attach photo"
@@ -1676,6 +1702,19 @@ function MessagesPageContent() {
                                         >
                                             <ImageIcon className="w-4 h-4" />
                                         </button>
+
+                                        {cameraService.isNative() && (
+                                            <button
+                                                type="button"
+                                                onClick={handleNativeCapturePhoto}
+                                                disabled={isUploadingImage}
+                                                className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
+                                                aria-label="Take photo"
+                                                title="Take photo"
+                                            >
+                                                <Camera className="w-4 h-4" />
+                                            </button>
+                                        )}
 
                                         {/* Text Input */}
                                         <input

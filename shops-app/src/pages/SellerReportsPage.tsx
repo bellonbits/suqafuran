@@ -6,6 +6,7 @@ import {
   Package, DollarSign, CheckCircle2, Clock, Calendar, Sparkles
 } from 'lucide-react';
 import api from '@/services/api';
+import { nativeFileService } from '@/services/nativeFiles';
 
 interface ReportItem {
   id: number;
@@ -95,13 +96,8 @@ export default function ReportsPage() {
       });
 
       if (res?.data) {
-        const url = window.URL.createObjectURL(new Blob([res.data]));
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', `${reportType}-report.pdf`);
-        document.body.appendChild(link);
-        link.click();
-        link.parentNode?.removeChild(link);
+        const blob = new Blob([res.data], { type: 'application/pdf' });
+        await nativeFileService.saveBlobAndShare(blob, `${reportType}-report.pdf`, `Suqafuran ${reportType} report`);
       } else {
         alert(`${reportType.toUpperCase()} report generation requested. Downloading will commence shortly.`);
       }

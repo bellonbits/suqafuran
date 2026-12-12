@@ -2,9 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Mail, Lock, Phone, Eye, EyeOff, Loader2, RotateCw } from 'lucide-react';
+import { ArrowLeft, Mail, Lock, Phone, Eye, EyeOff, Loader2, RotateCw, Fingerprint } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { useAuthStore } from '@/store/useAuth';
 import { authService } from '@/services/auth';
+import { biometricService } from '@/services/biometric';
 import { identifyUser, trackEvent, trackLogin } from '@/lib/analytics';
 import { formatE164Phone, extractApiError } from '@/lib/phone';
 
@@ -20,7 +22,10 @@ export default function LoginPage() {
     const location = useLocation();
     const { user, login: storeLogin } = useAuthStore();
 
-    const from = (location.state as any)?.from?.pathname || '/shops';
+    const fromState = (location.state as any)?.from;
+    const from = fromState
+        ? `${fromState.pathname || '/shops'}${fromState.search || ''}${fromState.hash || ''}`
+        : '/shops';
 
     const [method, setMethod] = useState<'email' | 'phone'>('email');
     const [step, setStep] = useState<'form' | 'otp'>('form');
@@ -36,7 +41,31 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [cooldown, setCooldown] = useState(0);
 
+    const [biometricAvailable, setBiometricAvailable] = useState(false);
+    const [biometricEnabled, setBiometricEnabled] = useState(false);
+    const [biometricLabel, setBiometricLabel] = useState('Biometrics');
+    const [biometricLoading, setBiometricLoading] = useState(false);
+    const [biometricOptIn, setBiometricOptIn] = useState(true);
+
     const phone = formatE164Phone(countryCode, localPhone);
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+        let active = true;
+        (async () => {
+            const [availability, enabled] = await Promise.all([
+                biometricService.getAvailability(),
+                biometricService.isEnabled(),
+            ]);
+            if (!active) return;
+            setBiometricAvailable(availability.available);
+            setBiometricLabel(availability.label);
+            setBiometricEnabled(availability.available && enabled);
+        })();
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (user) {
@@ -56,7 +85,48 @@ export default function LoginPage() {
         identifyUser(me);
         trackEvent('Login', { method });
         trackLogin({ method, user_role: (me as any).role });
+
+        if (Capacitor.isNativePlatform() && biometricAvailable && biometricOptIn) {
+            try {
+                await biometricService.enable({ token, user: me, savedAt: Date.now() });
+                setBiometricEnabled(true);
+            } catch {
+                // Biometric enrollment is best-effort; never block sign-in.
+            }
+        }
+
         navigate(from, { replace: true });
+    };
+
+    const handleBiometricLogin = async () => {
+        setError('');
+        setBiometricLoading(true);
+        try {
+            const session = await biometricService.unlock();
+            const me = await authService.getMe(session.token);
+            storeLogin(me, session.token);
+            identifyUser(me);
+            trackEvent('Login', { method: 'biometric' });
+            trackLogin({ method: 'biometric', user_role: (me as any).role });
+            navigate(from, { replace: true });
+        } catch (err: any) {
+            const status = err?.response?.status;
+            if (status === 401 || status === 403) {
+                await biometricService.disable();
+                setBiometricEnabled(false);
+                setError('Your saved session expired. Please sign in with your password.');
+            } else {
+                setError(err?.message || 'Biometric sign-in failed. Please use your password.');
+            }
+        } finally {
+            setBiometricLoading(false);
+        }
+    };
+
+    const handleDisableBiometric = async () => {
+        await biometricService.disable();
+        setBiometricEnabled(false);
+        setBiometricOptIn(false);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -120,6 +190,32 @@ export default function LoginPage() {
                     </p>
                 </div>
 
+                {/* Biometric quick sign-in */}
+                {step === 'form' && biometricEnabled && (
+                    <div className="mb-6">
+                        <button
+                            type="button"
+                            onClick={handleBiometricLogin}
+                            disabled={biometricLoading}
+                            className="w-full py-3.5 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 font-bold text-sm text-gray-900 dark:text-white flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                        >
+                            {biometricLoading ? (
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                            ) : (
+                                <Fingerprint className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+                            )}
+                            Sign in with {biometricLabel}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleDisableBiometric}
+                            className="mt-2 w-full text-[11px] font-semibold text-gray-500 dark:text-neutral-400 hover:underline"
+                        >
+                            Turn off biometric sign-in
+                        </button>
+                    </div>
+                )}
+
                 {/* Method Switcher */}
                 {step === 'form' && (
                     <div className="flex p-1 mb-6 rounded-2xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
@@ -156,8 +252,7 @@ export default function LoginPage() {
                 )}
 
                 {/* Form */}
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {step === 'otp' ? (
+                <form onSubmit={handleSubmit} className="space-y-4">                    {step === 'otp' ? (
                         <div className="space-y-4">
                             <div>
                                 <label className="text-xs font-bold text-gray-700 dark:text-neutral-300 block mb-1">
@@ -275,6 +370,20 @@ export default function LoginPage() {
                                 </div>
                             )}
                         </>
+                    )}
+
+                    {biometricAvailable && !biometricEnabled && (
+                        <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={biometricOptIn}
+                                onChange={(e) => setBiometricOptIn(e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                            />
+                            <span className="text-xs font-semibold text-gray-600 dark:text-neutral-300">
+                                Use {biometricLabel} for faster sign-in next time
+                            </span>
+                        </label>
                     )}
 
                     {/* Primary Submit Button */}

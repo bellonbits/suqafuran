@@ -7,14 +7,18 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuth';
 import { useAuthModal } from '@/store/useAuthModal';
 import { authService } from '@/services/authService';
-import { Mail, Phone, MapPin, Shield, Calendar, LogOut, Loader2, AlertCircle, Copy, Check, Camera, ExternalLink, Edit2, X, Save, Bell, ShieldCheck } from 'lucide-react';
+import { Mail, Phone, MapPin, Shield, Calendar, LogOut, Loader2, AlertCircle, Copy, Check, Camera, ExternalLink, Edit2, X, Save, Bell, ShieldCheck, Fingerprint } from 'lucide-react';
 import api, { resolveMediaUrl } from '@/services/api';
 import { VerificationSection } from '@/components/features/VerificationSection';
+import { cameraService } from '@/services/camera';
+import { compressImage, validateImage } from '@/services/imageService';
+import { useBiometric } from '@/hooks/useBiometric';
 
 function AccountPageContent() {
   const searchParams = useSearchParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isHydrated, logout } = useAuthStore();
+  const { user, token, isAuthenticated, isHydrated, logout } = useAuthStore();
+  const biometric = useBiometric();
   const openAuthModal = useAuthModal((s) => s.open);
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -64,33 +68,20 @@ function AccountPageContent() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handleAvatarClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      alert('Please select an image file');
+  const uploadAvatarFile = async (file: File) => {
+    const validationError = validateImage(file, 5);
+    if (validationError) {
+      alert(validationError);
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image size must be less than 5MB');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setAvatarPreview(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
+    const previewUrl = cameraService.createPreview(file);
+    setAvatarPreview(previewUrl);
 
     try {
       setUploading(true);
-      const res = await authService.uploadAvatar(file);
+      const prepared = await compressImage(file, { maxSizeMB: 1, maxWidthOrHeight: 1024 });
+      const res = await authService.uploadAvatar(prepared);
 
       if (res && res.avatar_url) {
         setProfile((prev: any) => ({ ...prev, avatar_url: res.avatar_url }));
@@ -104,7 +95,46 @@ function AccountPageContent() {
       alert('Failed to upload image');
       setAvatarPreview(null);
     } finally {
+      cameraService.revokePreview(previewUrl);
       setUploading(false);
+    }
+  };
+
+  const handleAvatarClick = async () => {
+    if (cameraService.isNative()) {
+      try {
+        const picked = await cameraService.pickFromGallery({ multiple: false, limit: 1 });
+        if (picked[0]) {
+          await uploadAvatarFile(picked[0]);
+        }
+      } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (!msg.includes('cancel')) {
+          alert(err?.message || 'Unable to select photo.');
+        }
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleAvatarCamera = async () => {
+    try {
+      const captured = await cameraService.capturePhoto({ quality: 85, width: 1024 });
+      if (captured) {
+        await uploadAvatarFile(captured);
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Unable to capture photo.');
+    }
+  };
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await uploadAvatarFile(file);
+    } finally {
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -270,10 +300,10 @@ function AccountPageContent() {
             </div>
 
             <button
-              onClick={handleAvatarClick}
+              onClick={cameraService.isNative() ? handleAvatarCamera : handleAvatarClick}
               disabled={uploading}
               className="absolute bottom-2 right-2 p-3 bg-[#6cd4ff] hover:bg-[#5bc0e8] disabled:bg-slate-400 text-white rounded-full shadow-lg transition-colors"
-              title="Change profile picture"
+              title={cameraService.isNative() ? 'Take photo' : 'Change profile picture'}
             >
               {uploading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
@@ -281,6 +311,16 @@ function AccountPageContent() {
                 <Camera className="w-5 h-5" />
               )}
             </button>
+            {cameraService.isNative() && (
+              <button
+                type="button"
+                onClick={handleAvatarClick}
+                disabled={uploading}
+                className="mt-2 w-full text-xs font-bold text-[#0ea5e9] hover:underline"
+              >
+                Choose from gallery
+              </button>
+            )}
 
             <input
               ref={fileInputRef}
@@ -548,6 +588,46 @@ function AccountPageContent() {
                   </button>
                 )}
               </div>
+
+              {biometric.availability.available && (
+                <div className="p-7 rounded-3xl bg-white dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 shadow-md md:col-span-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 text-[#0ea5e9]">
+                        <Fingerprint className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-base font-bold text-gray-900 dark:text-white">
+                          {biometric.availability.label} Sign-In
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-neutral-400">
+                          {biometric.enabled
+                            ? `Enabled on this device for fast sign-in`
+                            : `Enable ${biometric.availability.label} to unlock your session without retyping your password`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={biometric.loading || (!biometric.enabled && !token)}
+                      onClick={async () => {
+                        if (biometric.enabled) {
+                          await biometric.disable();
+                        } else if (token) {
+                          await biometric.enable({ token, user, savedAt: Date.now() });
+                        }
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+                        biometric.enabled
+                          ? 'bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300'
+                          : 'bg-[#0ea5e9] text-white hover:bg-sky-600'
+                      }`}
+                    >
+                      {biometric.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

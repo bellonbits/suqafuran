@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import api from '@/services/api';
 import { useAuthStore } from '@/store/useAuth';
+import { nativeFileService, validateFile } from '@/services/nativeFiles';
 
 type VerificationStatus = 'not_started' | 'pending' | 'approved' | 'rejected';
 
@@ -131,7 +132,37 @@ export default function VerificationPage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files || []);
+    setError('');
+    for (const file of selected) {
+      const validationError = validateFile(
+        { name: file.name, size: file.size, mimeType: file.type },
+        { maxSizeMB: 5, allowedTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] },
+      );
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
     setFiles((prev) => [...prev, ...selected]);
+  };
+
+  const handlePickDocuments = async () => {
+    setError('');
+    if (!nativeFileService.isNative()) {
+      fileInputRef.current?.click();
+      return;
+    }
+    try {
+      const picked = await nativeFileService.pickDocuments(true, 5);
+      if (picked.length > 0) {
+        setFiles((prev) => [...prev, ...picked.map((item) => item.file)]);
+      }
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('cancel')) {
+        setError(err?.message || 'Unable to select verification document.');
+      }
+    }
   };
 
   const removeFile = (idx: number) => {
@@ -333,7 +364,15 @@ export default function VerificationPage() {
                 Upload Identification Document
               </label>
 
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-neutral-800 rounded-2xl p-5 cursor-pointer hover:border-sky-500 transition-colors bg-slate-50/50 dark:bg-neutral-800/30">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={handlePickDocuments}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') handlePickDocuments();
+                }}
+                className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-neutral-800 rounded-2xl p-5 cursor-pointer hover:border-sky-500 transition-colors bg-slate-50/50 dark:bg-neutral-800/30"
+              >
                 <Upload className="w-5 h-5 text-slate-400 mb-1" />
                 <p className="text-xs font-bold text-slate-700 dark:text-neutral-200">Choose ID or Passport photo</p>
                 <p className="text-[10px] text-slate-400 mt-0.5">JPG, PNG, or PDF up to 5MB</p>
@@ -345,7 +384,7 @@ export default function VerificationPage() {
                   multiple
                   className="hidden"
                 />
-              </label>
+              </div>
 
               {files.length > 0 && (
                 <div className="space-y-2">
