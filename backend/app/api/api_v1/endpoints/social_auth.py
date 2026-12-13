@@ -129,7 +129,7 @@ async def auth_callback_provider(
     if not user_info or not user_info.get('email'):
         raise HTTPException(status_code=400, detail="Failed to get user info from provider")
 
-    email = user_info['email']
+    email = user_info['email'].strip().lower()
     full_name = user_info.get('name', '')
     
     user = crud_user.get_user_by_email(db, email=email)
@@ -144,6 +144,7 @@ async def auth_callback_provider(
             provider=provider
         )
         user.email_verified = True
+        user.is_active = True
         user.verified_level = UserVerifiedLevel.tier1
         db.add(user)
         db.add(AuditLog(
@@ -163,17 +164,20 @@ async def auth_callback_provider(
         db.refresh(user)
         USER_REGISTRATIONS_TOTAL.labels(method=f"social_{provider}").inc()
     else:
+        if getattr(user, "is_suspended", False):
+            raise HTTPException(status_code=403, detail="Account is suspended")
+        changed = False
         if not user.email_verified:
             user.email_verified = True
-            if not user.is_active and not getattr(user, "is_suspended", False) and not getattr(user, "is_banned", False):
-                user.is_active = True
+            changed = True
+        if not user.is_active:
+            user.is_active = True
+            changed = True
+        if changed:
             db.add(user)
             db.commit()
             db.refresh(user)
         SUCCESSFUL_LOGINS_TOTAL.inc()
-    
-    if not user.is_active:
-        raise HTTPException(status_code=400, detail="Inactive user")
 
     # Issue token
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
