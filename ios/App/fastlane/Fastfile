@@ -36,6 +36,43 @@ platform :ios do
       )
     end
 
+    # Ensure Associated Domains capability is enabled on the App ID before sigh regenerates the profile
+    begin
+      require "net/http"
+      require "json"
+      require "uri"
+
+      jwt = Spaceship::ConnectAPI.token&.text
+      if jwt && !jwt.empty?
+        list_uri = URI("https://api.appstoreconnect.apple.com/v1/bundleIds?filter[identifier]=com.suqafuran.app")
+        list_req = Net::HTTP::Get.new(list_uri)
+        list_req["Authorization"] = "Bearer #{jwt}"
+        list_res = Net::HTTP.start(list_uri.hostname, list_uri.port, use_ssl: true) { |http| http.request(list_req) }
+        bundle_data = JSON.parse(list_res.body)["data"] || []
+        bundle_resource_id = bundle_data.first&.dig("id")
+
+        if bundle_resource_id
+          cap_uri = URI("https://api.appstoreconnect.apple.com/v1/bundleIdCapabilities")
+          cap_req = Net::HTTP::Post.new(cap_uri)
+          cap_req["Authorization"] = "Bearer #{jwt}"
+          cap_req["Content-Type"] = "application/json"
+          cap_req.body = JSON.generate({
+            data: {
+              type: "bundleIdCapabilities",
+              attributes: { capabilityType: "ASSOCIATED_DOMAINS" },
+              relationships: {
+                bundleId: { data: { type: "bundleIds", id: bundle_resource_id } }
+              }
+            }
+          })
+          cap_res = Net::HTTP.start(cap_uri.hostname, cap_uri.port, use_ssl: true) { |http| http.request(cap_req) }
+          UI.message("App Store Connect ASSOCIATED_DOMAINS response: #{cap_res.code}")
+        end
+      end
+    rescue => e
+      UI.important("Could not auto-enable ASSOCIATED_DOMAINS via App Store Connect API: #{e.message}")
+    end
+
     sigh(
       api_key: api_key,
       app_identifier: "com.suqafuran.app",
@@ -44,6 +81,16 @@ platform :ios do
     )
 
     profile_name = lane_context[SharedValues::SIGH_NAME]
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: "App.xcodeproj",
+      team_id: "2969422VU2",
+      targets: ["App"],
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile_name,
+      bundle_identifier: "com.suqafuran.app"
+    )
 
     build_number = Time.now.strftime('%Y%m%d%H%M')
     increment_build_number(
@@ -60,7 +107,6 @@ platform :ios do
       export_method: "app-store",
       output_directory: File.expand_path("~/Desktop/SuqafuranIPA"),
       output_name: "Suqafuran.ipa",
-      xcargs: "CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=2969422VU2 CODE_SIGN_IDENTITY='Apple Distribution' PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",
       export_options: {
         method: "app-store",
         teamID: "2969422VU2",
