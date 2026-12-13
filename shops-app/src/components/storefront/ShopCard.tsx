@@ -31,32 +31,8 @@ interface ShopCardProps {
   hideRating?: boolean;
 }
 
-const FALLBACK_BANNERS: Record<string, string> = {
-  electronics: '/categories/electronics.png',
-  phones: '/categories/phones.png',
-  clothing: '/categories/shoes.png',
-  shoes: '/categories/shoes.png',
-  food: '/categories/grocery.jpg',
-  groceries: '/categories/grocery.jpg',
-  household: '/categories/house.png',
-  property: '/categories/house.png',
-  beauty: '/categories/skincare.jpg',
-  sports: '/categories/sport.jpg',
-  vehicles: '/categories/car.png',
-  cars: '/categories/car.png',
-  livestock: '/categories/livestock.png',
-  babies: '/categories/baby.png',
-  kids: '/categories/baby.png',
-  services: '/categories/services.png',
-};
-
-function getShopBanner(shop: PublicShop): string {
-  if (shop.shop_page_banner) return shop.shop_page_banner;
-  const cat = (shop.category || '').toLowerCase();
-  for (const [key, img] of Object.entries(FALLBACK_BANNERS)) {
-    if (cat.includes(key)) return img;
-  }
-  return '/categories/grocery.jpg';
+function getShopBanner(shop: PublicShop): string | null {
+  return shop.shop_page_banner || null;
 }
 
 const cardVariants: Variants = {
@@ -76,7 +52,9 @@ export const ShopCard: React.FC<ShopCardProps> = ({ shop, index = 0, hideRating 
   const [imgError, setImgError] = useState(false);
   const slug = shop.slug || makeShopSlug(shop.shop_name || 'shop', shop.id);
   const rawBanner = getShopBanner(shop);
-  const banner = optimizeCloudinaryUrl(rawBanner, { width: 600, quality: 'auto', fetch_format: 'auto' }) || rawBanner;
+  const banner = rawBanner
+    ? optimizeCloudinaryUrl(rawBanner, { width: 600, quality: 'auto', fetch_format: 'auto' }) || rawBanner
+    : null;
   const rating = shop.rating ?? 4.5;
   const listingCount = shop.listing_count ?? 0;
   const displayName = shop.shop_name || 'Shop';
@@ -100,7 +78,7 @@ export const ShopCard: React.FC<ShopCardProps> = ({ shop, index = 0, hideRating 
           className="relative w-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800/80"
           style={{ aspectRatio: '16 / 9' }}
         >
-          {!imgError ? (
+          {banner && !imgError ? (
             <motion.img
               src={banner}
               alt={shop.shop_name || shop.owner_name}
@@ -111,7 +89,9 @@ export const ShopCard: React.FC<ShopCardProps> = ({ shop, index = 0, hideRating 
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-sky-50 to-sky-100 dark:from-sky-950/30 dark:to-sky-900/20">
-              <span className="text-5xl">🏪</span>
+              <span className="text-3xl font-black text-sky-600/60 dark:text-sky-400/60">
+                {displayName.charAt(0).toUpperCase()}
+              </span>
             </div>
           )}
 

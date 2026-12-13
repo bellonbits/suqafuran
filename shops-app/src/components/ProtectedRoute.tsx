@@ -60,8 +60,11 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Insufficient permissions -> redirect to home
+  // Insufficient permissions -> if trying to access seller tools without seller verification, show verification prompt
   if (requiredRole && !isAuthorized(user, requiredRole)) {
+    if (requiredRole === 'seller') {
+      return <Navigate to="/sell" replace />;
+    }
     return <Navigate to="/" replace />;
   }
 

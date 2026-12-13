@@ -51,7 +51,7 @@ async def login_social(provider: str, request: Request):
     if not client:
          raise HTTPException(status_code=400, detail=f"OAuth client for {provider} not configured")
 
-    if settings.ENVIRONMENT == "production" and settings.BACKEND_URL:
+    if settings.BACKEND_URL and (settings.ENVIRONMENT == "production" or settings.BACKEND_URL.startswith("https://")):
         redirect_uri = f"{settings.BACKEND_URL.rstrip('/')}{settings.API_V1_STR}/auth/callback/{provider}"
     else:
         redirect_uri = str(request.url_for('auth_callback_provider', provider=provider))

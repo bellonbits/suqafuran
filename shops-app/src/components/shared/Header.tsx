@@ -168,22 +168,22 @@ export const Header: React.FC = () => {
                 style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
                 className={`fixed top-0 inset-x-0 z-50 w-full bg-white/95 dark:bg-neutral-950/95 backdrop-blur-xl border-b border-gray-200/60 dark:border-neutral-800/60 transition-all duration-200 ${scrolled ? 'shadow-md shadow-slate-900/5 dark:shadow-black/20' : 'shadow-sm'}`}
             >
-                <div className="max-w-[1440px] mx-auto px-4 md:px-8 h-12 md:h-16 flex items-center justify-between gap-2">
+                <div className="max-w-[1440px] mx-auto px-2.5 sm:px-4 md:px-8 h-12 md:h-16 flex items-center justify-between gap-1.5 sm:gap-2">
 
                     {/* Left: Logo + Location */}
-                    <div className="flex items-center gap-2 sm:gap-3 md:gap-4 min-w-0">
+                    <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4 min-w-0 shrink">
                         <Link href="/" className="flex items-center hover:opacity-85 transition-opacity shrink-0">
-                            <img src="/icon1.png" alt="Suqafuran" className="h-8 sm:h-9 md:h-10 w-auto object-contain" />
+                            <img src="/icon1.png" alt="Suqafuran" className="h-7 sm:h-9 md:h-10 w-auto object-contain" />
                         </Link>
 
                         {/* Location Selector - Compact Pill - Visible on all screens */}
                         <button
                             onClick={() => setIsLocationModalOpen(true)}
                             aria-label={city ? `Location: ${city}` : 'Choose location'}
-                            className="flex items-center gap-1.5 sm:gap-2 px-2 md:px-3 py-1.5 sm:py-2 rounded-full min-w-0 bg-gray-50 dark:bg-neutral-900 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors border border-gray-200 dark:border-neutral-800"
+                            className="flex items-center gap-1 sm:gap-2 px-2 md:px-3 py-1.5 sm:py-2 rounded-full min-w-0 shrink-0 bg-gray-50 dark:bg-neutral-900 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors border border-gray-200 dark:border-neutral-800"
                         >
                             <MapPin className="w-4 h-4 text-orange-600 dark:text-orange-500 shrink-0" />
-                            <span className="hidden min-[380px]:inline text-xs font-medium text-gray-700 dark:text-neutral-200 truncate max-w-[64px] sm:max-w-[100px] md:max-w-[150px]">
+                            <span className="hidden min-[400px]:inline text-xs font-medium text-gray-700 dark:text-neutral-200 truncate max-w-[60px] sm:max-w-[100px] md:max-w-[150px]">
                                 {city || t('Location')}
                             </span>
                         </button>
@@ -269,7 +269,7 @@ export const Header: React.FC = () => {
                             </button>
                         ) : (
                             <button
-                                onClick={() => router.push('/seller-dashboard')}
+                                onClick={() => router.push('/sell')}
                                 className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-neutral-900 transition-colors border border-orange-600 dark:border-orange-500 flex items-center justify-center hidden sm:flex"
                                 title="Start selling"
                             >

@@ -184,31 +184,8 @@ export function buildCampaignSlides(
     };
   });
 
-  const bySlug = new Map(categories.map((c) => [c.slug, c]));
-  const categorySlides: Slide[] = Object.entries(CAMPAIGNS).map(([slug, campaign]) => {
-    const category = bySlug.get(slug) || {
-      id: 0,
-      slug,
-      name: campaign.headline.join(' '),
-      active_listing_count: undefined,
-    };
-    const catImage = campaign.image ?? getOptimizedBannerUrl(category.image_url, 800);
-    return { 
-      category, 
-      campaign, 
-      image: catImage,
-      mobileImage: catImage,
-      isCustomPromo: false,
-    };
-  });
-
-  // When promotional banners are available, display ONLY those banners so the hero
-  // reflects the exact campaigns configured by the administrator. Fallback to category
-  // slides only when no custom promotional banners exist.
-  if (promoSlides.length > 0) {
-    return promoSlides;
-  }
-  return categorySlides;
+  // Show ONLY admin-uploaded promotional banners; never inject hardcoded default/fallback banners.
+  return promoSlides;
 }
 
 // ─── Carousel Configuration ──────────────────────────────────────────────────
@@ -337,10 +314,14 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     }
   };
 
-  if (count === 0 || (!bannersSettled && customBanners.length === 0)) {
+  if (!bannersSettled && customBanners.length === 0) {
     return (
       <div className="relative w-full aspect-video aspect-[16/9] rounded-2xl bg-[#eaf6ff] dark:bg-neutral-900 animate-pulse" />
     );
+  }
+
+  if (count === 0) {
+    return null;
   }
 
   const { category, campaign, image, mobileImage, isCustomPromo, banner, bannerLink } = currentSlide;

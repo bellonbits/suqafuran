@@ -41,6 +41,7 @@ const TWO_SEGMENT_BASES = new Set([
     'category',
     'shops',
     'account',
+    'auth',
     'settings',
     'seller-dashboard',
 ]);

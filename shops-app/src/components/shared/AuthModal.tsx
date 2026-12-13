@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuth';
 import { authService } from '../../services/auth';
 import { identifyUser, trackEvent, trackLogin, trackSignUp, trackAuthFunnel } from '../../lib/analytics';
 import { formatE164Phone, extractApiError } from '../../lib/phone';
+import { GoogleLogo, OtpCodeInput } from '../auth/AuthShell';
 
 type Method = 'email' | 'phone';
 type Step = 'form' | 'otp';
@@ -175,31 +176,57 @@ export const AuthModal: React.FC = () => {
         >
             <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-md rounded-3xl bg-white dark:bg-neutral-950 border border-gray-100 dark:border-neutral-800 shadow-2xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto animate-scale-in"
+                className="w-full max-w-md rounded-[28px] bg-white dark:bg-neutral-950 border border-gray-100 dark:border-neutral-800 shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto animate-scale-in"
             >
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h2 id="auth-modal-title" className="text-xl sm:text-2xl font-black text-gray-900 dark:text-neutral-50 font-poppins">
-                            {mode === 'signin' ? 'Welcome Back' : 'Create Account'}
-                        </h2>
-                        <p className="text-xs text-gray-500 dark:text-neutral-400 mt-0.5">
-                            {mode === 'signin'
-                                ? 'Sign in to continue to Suqafuran market'
-                                : 'Create your account for daily updates'}
-                        </p>
-                    </div>
+                {/* Branded Suqafuran Header */}
+                <div className="relative bg-gradient-to-br from-[#eef7ff] via-[#e2f1ff] to-[#fff7ed] dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-950 px-6 pt-5 pb-10 text-center text-slate-900 dark:text-white border-b border-sky-100 dark:border-neutral-800">
                     <button
                         onClick={close}
-                        className="w-8 h-8 rounded-full bg-slate-100 dark:bg-neutral-900 flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-neutral-100 transition-colors"
+                        className="absolute right-4 top-4 w-8 h-8 rounded-full bg-white/80 hover:bg-white dark:bg-neutral-800 dark:hover:bg-neutral-700 border border-slate-200/80 dark:border-neutral-700 flex items-center justify-center text-slate-600 dark:text-neutral-200 transition-colors"
                         aria-label="Close"
                     >
                         <X className="h-4 w-4" />
                     </button>
+                    <img src="/icon1.png" alt="Suqafuran" className="h-8 w-auto object-contain mx-auto mb-3" />
+                    <h2 id="auth-modal-title" className="text-xl font-black text-slate-900 dark:text-white">
+                        {step === 'otp' ? 'Verify Code' : mode === 'signin' ? "Let's get you Login!" : 'Create Account'}
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-neutral-300 mt-1">
+                        {step === 'otp'
+                            ? `Enter the code sent to ${method === 'email' ? email : phone}`
+                            : mode === 'signin'
+                            ? "Hi! Welcome back, you've been missed"
+                            : 'Fill your information below or register with Google.'}
+                    </p>
                 </div>
 
+                <div className="relative -mt-5 rounded-t-[24px] bg-white dark:bg-neutral-950 p-6 space-y-5">
+                    {step === 'form' && (
+                        <div className="flex flex-col items-center gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const returnTo = typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/';
+                                    window.location.href = authService.getGoogleLoginUrl(returnTo);
+                                }}
+                                aria-label="Continue with Google"
+                                title="Continue with Google"
+                                className="w-11 h-11 rounded-full border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-neutral-800 shadow-xs flex items-center justify-center transition-all"
+                            >
+                                <GoogleLogo className="w-5 h-5" />
+                            </button>
+                            <div className="w-full flex items-center gap-3">
+                                <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                                <span className="text-[11px] font-semibold text-gray-400">
+                                    {mode === 'signin' ? 'Or sign in with' : 'Or sign up with'}
+                                </span>
+                                <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                            </div>
+                        </div>
+                    )}
+
                 {/* Mode Switcher */}
-                <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
+                <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
                     {(['signin', 'signup'] as const).map(m => (
                         <button
                             key={m}
@@ -253,18 +280,7 @@ export const AuthModal: React.FC = () => {
                                     {method === 'email' && ' (check Spam/Junk if not in Inbox)'}.
                                 </p>
                             </div>
-                            <input
-                                type="text"
-                                required
-                                autoFocus
-                                inputMode="numeric"
-                                autoComplete="one-time-code"
-                                placeholder="6-digit code"
-                                value={otp}
-                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                                maxLength={6}
-                                className="w-full rounded-2xl border border-gray-200 dark:border-neutral-800 bg-slate-50 dark:bg-black px-4 py-3.5 text-lg font-bold tracking-[0.25em] text-center outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:text-neutral-50"
-                            />
+                            <OtpCodeInput value={otp} onChange={setOtp} length={6} disabled={loading} />
                             <div className="flex items-center justify-between pt-1">
                                 <button
                                     type="button"
@@ -415,7 +431,7 @@ export const AuthModal: React.FC = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full py-3.5 rounded-2xl bg-neutral-900 hover:bg-black dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-black font-bold text-xs sm:text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+                        className="w-full py-3.5 rounded-full bg-[#0078E8] hover:bg-[#0284c7] text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/25 transition-all active:scale-[0.99] disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
                     >
                         {loading ? (
                             <Loader2 className="h-5 w-5 animate-spin" />
@@ -424,9 +440,9 @@ export const AuthModal: React.FC = () => {
                         ) : mode === 'signin' && method === 'phone' ? (
                             <span>Send Code</span>
                         ) : mode === 'signup' ? (
-                            <span>Create Account</span>
+                            <span>Sign Up</span>
                         ) : (
-                            <span>Log In</span>
+                            <span>Sign In</span>
                         )}
                     </button>
                 </form>
@@ -438,7 +454,7 @@ export const AuthModal: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => open('signup')}
-                                className="font-bold text-gray-900 dark:text-white hover:underline ml-1"
+                                className="font-bold text-[#0078E8] dark:text-sky-400 hover:underline ml-1"
                             >
                                 Sign up
                             </button>
@@ -449,12 +465,13 @@ export const AuthModal: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => open('signin')}
-                                className="font-bold text-gray-900 dark:text-white hover:underline ml-1"
+                                className="font-bold text-[#0078E8] dark:text-sky-400 hover:underline ml-1"
                             >
-                                Log in
+                                Sign in
                             </button>
                         </>
                     )}
+                </div>
                 </div>
             </div>
         </div>

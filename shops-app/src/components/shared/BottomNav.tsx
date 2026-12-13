@@ -46,11 +46,12 @@ export const BottomNav: React.FC = () => {
         };
     }, [isAuthenticated, user?.id]);
 
-    // Do not show marketplace bottom nav on seller dashboard, admin panel, or listing detail pages (which have dedicated mobile action bars)
+    // Do not show marketplace bottom nav on seller dashboard, admin panel, listing detail, or messages pages
     if (
         pathname?.startsWith('/seller-dashboard') ||
         pathname?.startsWith('/admin') ||
-        pathname?.startsWith('/listing/')
+        pathname?.startsWith('/listing/') ||
+        pathname?.startsWith('/messages')
     ) {
         return null;
     }
@@ -121,7 +122,7 @@ export const BottomNav: React.FC = () => {
 
                 {/* 3. Sell (Elevated pill / button) */}
                 <Link
-                    href="/seller-dashboard/products/add"
+                    href="/sell"
                     className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 relative active:scale-95 transition-transform"
                 >
                     <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-orange-600 to-amber-500 text-white flex items-center justify-center shadow-md shadow-orange-500/25 -mt-2">

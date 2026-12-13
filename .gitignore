@@ -78,6 +78,8 @@ celerybeat-schedule*
 new-frontend/node_modules/
 new-frontend/.next/
 new-frontend/out/
+# Environment & OAuth Secrets
+client_secret_*.json
 new-frontend/.env*
 !new-frontend/package.json
 !new-frontend/package-lock.json

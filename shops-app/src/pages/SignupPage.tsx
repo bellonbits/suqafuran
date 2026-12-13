@@ -2,11 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Mail, Lock, User as UserIcon, Phone, Eye, EyeOff, Loader2, RotateCw } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, Phone, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuth';
 import { authService } from '@/services/auth';
 import { identifyUser, trackEvent, trackSignUp, trackAuthFunnel } from '@/lib/analytics';
 import { formatE164Phone, extractApiError } from '@/lib/phone';
+import { AuthShell, GoogleLogo, OtpVerifyScreen } from '@/components/auth/AuthShell';
+import { useWebMCPAuth } from '@/hooks/useWebMCPAuth';
 
 const COUNTRY_CODES = [
     { code: '+254', label: 'Kenya +254', flag: '🇰🇪' },
@@ -19,7 +21,10 @@ export default function SignupPage() {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, login: storeLogin } = useAuthStore();
-    const from = (location.state as any)?.from?.pathname || '/';
+    const fromState = (location.state as any)?.from;
+    const from = fromState
+        ? `${fromState.pathname || '/'}${fromState.search || ''}${fromState.hash || ''}`
+        : '/';
 
     const [method, setMethod] = useState<'email' | 'phone'>('email');
     const [step, setStep] = useState<'form' | 'otp'>('form');
@@ -30,6 +35,7 @@ export default function SignupPage() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [agreedTerms, setAgreedTerms] = useState(true);
 
     const [countryCode, setCountryCode] = useState('+254');
     const [localPhone, setLocalPhone] = useState('');
@@ -40,6 +46,16 @@ export default function SignupPage() {
     const [cooldown, setCooldown] = useState(0);
 
     const phone = formatE164Phone(countryCode, localPhone);
+
+    useWebMCPAuth({
+        page: 'signup',
+        method,
+        step,
+        onSwitchMethod: (next) => {
+            setMethod(next);
+            setError('');
+        },
+    });
 
     useEffect(() => {
         trackAuthFunnel('signup_started', { source: 'signup_page', method: 'email' });
@@ -66,9 +82,18 @@ export default function SignupPage() {
         navigate(from, { replace: true });
     };
 
+    const handleGoogleSignup = () => {
+        window.location.href = authService.getGoogleLoginUrl(from);
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+
+        if (step === 'form' && !agreedTerms) {
+            setError('Please agree to the Terms & Conditions to continue.');
+            return;
+        }
 
         const cleanName = fullName.trim();
         const cleanEmail = email.trim().toLowerCase();
@@ -143,263 +168,267 @@ export default function SignupPage() {
         }
     };
 
+    if (step === 'otp') {
+        return (
+            <OtpVerifyScreen
+                target={method === 'email' ? email : phone}
+                code={otp}
+                onChangeCode={setOtp}
+                onSubmit={handleSubmit}
+                onBack={() => {
+                    setStep('form');
+                    setOtp('');
+                    setError('');
+                }}
+                onResend={handleResend}
+                cooldown={cooldown}
+                loading={loading}
+                error={error}
+                submitLabel="Verify"
+            />
+        );
+    }
+
     return (
-        <div className="min-h-[calc(100dvh-4rem)] sm:min-h-[calc(100vh-8rem)] flex flex-col justify-start sm:justify-center sm:items-center px-4 sm:px-6 py-6 sm:py-12 bg-white dark:bg-black">
-            <div className="w-full max-w-md mx-auto">
-                {/* Back Button */}
-                <div className="mb-6">
-                    <button
-                        onClick={() => navigate(-1)}
-                        className="w-10 h-10 rounded-full bg-slate-100 dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 flex items-center justify-center text-gray-700 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 transition-colors shadow-sm"
-                        aria-label="Go back"
-                    >
-                        <ArrowLeft className="w-5 h-5" />
-                    </button>
-                </div>
+        <AuthShell
+            title="Create Account"
+            subtitle="Fill your information below or register with your social account."
+            onBack={() => navigate(-1)}
+        >
+            {/* Social Quick Auth */}
+            <div className="flex flex-col items-center gap-3 mb-5">
+                <button
+                    type="button"
+                    onClick={handleGoogleSignup}
+                    aria-label="Sign up with Google"
+                    title="Sign up with Google"
+                    className="w-12 h-12 rounded-full border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-neutral-800 shadow-xs hover:shadow-md flex items-center justify-center transition-all active:scale-95"
+                >
+                    <GoogleLogo className="w-5 h-5" />
+                </button>
 
-                {/* Header Title */}
-                <div className="mb-8">
-                    <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
-                        Create Account
-                    </h1>
-                    <p className="text-xs sm:text-sm text-gray-500 dark:text-neutral-400 mt-1.5 font-medium">
-                        Create your account for daily marketplace updates
-                    </p>
-                </div>
-
-                {/* Method Switcher */}
-                {step === 'form' && (
-                    <div className="flex p-1 mb-6 rounded-2xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
-                        <button
-                            type="button"
-                            onClick={() => { setMethod('email'); setError(''); trackAuthFunnel('signup_method_selected', { method: 'email', source: 'signup_page' }); }}
-                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
-                                method === 'email'
-                                    ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-sm'
-                                    : 'text-gray-500 dark:text-neutral-400 hover:text-gray-800'
-                            }`}
-                        >
-                            Email
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => { setMethod('phone'); setError(''); trackAuthFunnel('signup_method_selected', { method: 'phone', source: 'signup_page' }); }}
-                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
-                                method === 'phone'
-                                    ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-sm'
-                                    : 'text-gray-500 dark:text-neutral-400 hover:text-gray-800'
-                            }`}
-                        >
-                            Phone Number
-                        </button>
-                    </div>
-                )}
-
-                {/* Error Banner */}
-                {error && (
-                    <div className="mb-5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/50 text-red-600 dark:text-red-400 text-xs font-bold">
-                        {error}
-                    </div>
-                )}
-
-                {/* Form */}
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {step === 'otp' ? (
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-xs font-bold text-gray-700 dark:text-neutral-300 block mb-1">
-                                    Verification Code
-                                </label>
-                                <p className="text-xs text-gray-500 dark:text-neutral-400 mb-2">
-                                    We sent a 6-digit code to <span className="font-bold text-gray-800 dark:text-neutral-200">{method === 'email' ? email.trim() : phone}</span>
-                                    {method === 'email' && ' (check Spam/Junk if not in Inbox)'}.
-                                </p>
-                                <input
-                                    type="text"
-                                    required
-                                    autoFocus
-                                    inputMode="numeric"
-                                    autoComplete="one-time-code"
-                                    placeholder="6-digit code"
-                                    value={otp}
-                                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                                    maxLength={6}
-                                    className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 px-4 py-3.5 text-lg font-black tracking-[0.25em] text-center outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-between text-xs pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => { setStep('form'); setOtp(''); setError(''); }}
-                                    className="font-semibold text-gray-500 dark:text-neutral-400 hover:text-gray-800 dark:hover:text-neutral-200 underline"
-                                >
-                                    Change {method === 'email' ? 'email' : 'phone'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={handleResend}
-                                    disabled={cooldown > 0}
-                                    className="font-bold text-orange-600 dark:text-orange-400 hover:underline disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                                >
-                                    {cooldown > 0 ? `Resend in ${cooldown}s` : <><RotateCw className="w-3 h-3" /> Resend</>}
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <>
-                            {/* Full Name */}
-                            <div className="space-y-1.5">
-                                <label className="text-xs font-bold text-gray-700 dark:text-neutral-300">
-                                    Full Name
-                                </label>
-                                <div className="relative">
-                                    <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="e.g. Mary Wanjiku"
-                                        value={fullName}
-                                        onChange={(e) => setFullName(e.target.value)}
-                                        className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 pl-11 pr-4 py-3.5 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Email or Phone */}
-                            {method === 'email' ? (
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-bold text-gray-700 dark:text-neutral-300">
-                                        Email
-                                    </label>
-                                    <div className="relative">
-                                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                        <input
-                                            type="email"
-                                            required
-                                            placeholder="Enter your email"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 pl-11 pr-4 py-3.5 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
-                                        />
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-bold text-gray-700 dark:text-neutral-300">
-                                        Phone Number
-                                    </label>
-                                    <div className="flex gap-2">
-                                        <select
-                                            value={countryCode}
-                                            onChange={(e) => setCountryCode(e.target.value)}
-                                            className="rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 px-2.5 py-3 text-xs font-bold outline-none focus:ring-2 focus:ring-orange-500 text-gray-800 dark:text-neutral-100"
-                                        >
-                                            {COUNTRY_CODES.map((c) => (
-                                                <option key={c.code} value={c.code}>{c.label}</option>
-                                            ))}
-                                        </select>
-                                        <div className="relative flex-1">
-                                            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                            <input
-                                                type="tel"
-                                                required
-                                                placeholder="712345678"
-                                                value={localPhone}
-                                                onChange={(e) => setLocalPhone(e.target.value)}
-                                                className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 pl-11 pr-4 py-3.5 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Password */}
-                            {method === 'email' && (
-                                <>
-                                    <div className="space-y-1.5">
-                                        <label className="text-xs font-bold text-gray-700 dark:text-neutral-300">
-                                            Password
-                                        </label>
-                                        <div className="relative">
-                                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                            <input
-                                                type={showPassword ? 'text' : 'password'}
-                                                required
-                                                minLength={8}
-                                                placeholder="At least 8 characters"
-                                                value={password}
-                                                onChange={(e) => setPassword(e.target.value)}
-                                                className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 pl-11 pr-11 py-3.5 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowPassword((s) => !s)}
-                                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
-                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                            >
-                                                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {/* Confirm Password */}
-                                    <div className="space-y-1.5">
-                                        <label className="text-xs font-bold text-gray-700 dark:text-neutral-300">
-                                            Confirm Password
-                                        </label>
-                                        <div className="relative">
-                                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                                            <input
-                                                type={showConfirmPassword ? 'text' : 'password'}
-                                                required
-                                                placeholder="Re-enter your password"
-                                                value={confirmPassword}
-                                                onChange={(e) => setConfirmPassword(e.target.value)}
-                                                className="w-full rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-neutral-900/80 pl-11 pr-11 py-3.5 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white dark:focus:bg-neutral-950 text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowConfirmPassword((s) => !s)}
-                                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
-                                                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                                            >
-                                                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </>
-                            )}
-                        </>
-                    )}
-
-                    {/* Primary Button */}
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-3.5 rounded-2xl bg-neutral-900 hover:bg-black dark:bg-white dark:hover:bg-neutral-100 dark:text-black text-white font-bold text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-50 mt-3 flex items-center justify-center gap-2"
-                    >
-                        {loading ? (
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : step === 'otp' ? (
-                            'Verify & Complete'
-                        ) : (
-                            'Create Account'
-                        )}
-                    </button>
-                </form>
-
-                {/* Bottom Switcher */}
-                <div className="mt-8 text-center text-xs text-gray-500 dark:text-neutral-400">
-                    Already have an account?{' '}
-                    <Link
-                        to="/login"
-                        className="font-bold text-gray-900 dark:text-white hover:underline ml-1"
-                    >
-                        Log in
-                    </Link>
+                <div className="w-full flex items-center gap-3 pt-1">
+                    <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                    <span className="text-[11px] font-semibold text-gray-400 dark:text-neutral-500">
+                        Or sign up with
+                    </span>
+                    <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
                 </div>
             </div>
-        </div>
+
+            {/* Method Switcher */}
+            <div className="flex p-1 mb-5 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
+                <button
+                    type="button"
+                    onClick={() => {
+                        setMethod('email');
+                        setError('');
+                        trackAuthFunnel('signup_method_selected', { method: 'email', source: 'signup_page' });
+                    }}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
+                        method === 'email'
+                            ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-xs'
+                            : 'text-gray-500 dark:text-neutral-400 hover:text-gray-800'
+                    }`}
+                >
+                    Email
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setMethod('phone');
+                        setError('');
+                        trackAuthFunnel('signup_method_selected', { method: 'phone', source: 'signup_page' });
+                    }}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
+                        method === 'phone'
+                            ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-xs'
+                            : 'text-gray-500 dark:text-neutral-400 hover:text-gray-800'
+                    }`}
+                >
+                    Phone Number
+                </button>
+            </div>
+
+            {error && (
+                <div className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/50 text-red-600 dark:text-red-400 text-xs font-bold">
+                    {error}
+                </div>
+            )}
+
+            <form
+                onSubmit={handleSubmit}
+                className="space-y-4"
+                {...({ toolname: 'suqafuran_sign_up', tooldescription: 'Create a new Suqafuran account' } as any)}
+            >
+                <div className="space-y-1.5">
+                    <label htmlFor="signup-name" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                        Name
+                    </label>
+                    <div className="relative">
+                        <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input
+                            id="signup-name"
+                            type="text"
+                            required
+                            autoComplete="name"
+                            placeholder="Ex. John Doe"
+                            value={fullName}
+                            onChange={(e) => setFullName(e.target.value)}
+                            className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-4 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                        />
+                    </div>
+                </div>
+
+                {method === 'email' ? (
+                    <>
+                        <div className="space-y-1.5">
+                            <label htmlFor="signup-email" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                                Email
+                            </label>
+                            <div className="relative">
+                                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                <input
+                                    id="signup-email"
+                                    type="email"
+                                    required
+                                    autoComplete="email"
+                                    placeholder="example@gmail.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-4 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div className="space-y-1.5">
+                                <label htmlFor="signup-password" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                                    Password
+                                </label>
+                                <div className="relative">
+                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                    <input
+                                        id="signup-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                        placeholder="At least 8 characters"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-10 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((s) => !s)}
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label htmlFor="signup-confirm-password" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                                    Confirm Password
+                                </label>
+                                <div className="relative">
+                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                    <input
+                                        id="signup-confirm-password"
+                                        type={showConfirmPassword ? 'text' : 'password'}
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                        placeholder="Re-enter password"
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-10 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowConfirmPassword((s) => !s)}
+                                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
+                                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                    >
+                                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <div className="space-y-1.5">
+                        <label htmlFor="signup-phone" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                            Phone Number
+                        </label>
+                        <div className="flex gap-2">
+                            <select
+                                aria-label="Country code"
+                                value={countryCode}
+                                onChange={(e) => setCountryCode(e.target.value)}
+                                className="rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] px-2.5 py-3.5 text-xs font-bold outline-none text-gray-800 dark:text-neutral-100"
+                            >
+                                {COUNTRY_CODES.map((c) => (
+                                    <option key={c.code} value={c.code}>{c.label}</option>
+                                ))}
+                            </select>
+                            <div className="relative flex-1">
+                                <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                <input
+                                    id="signup-phone"
+                                    type="tel"
+                                    required
+                                    autoComplete="tel-national"
+                                    placeholder="712345678"
+                                    value={localPhone}
+                                    onChange={(e) => setLocalPhone(e.target.value)}
+                                    className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-4 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={agreedTerms}
+                        onChange={(e) => setAgreedTerms(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#0078E8] focus:ring-[#0078E8]"
+                    />
+                    <span className="text-xs font-medium text-gray-600 dark:text-neutral-300">
+                        Agree with{' '}
+                        <Link to="/terms-of-use" className="font-bold text-[#0078E8] dark:text-sky-400 hover:underline">
+                            Terms &amp; Condition
+                        </Link>
+                    </span>
+                </label>
+
+                <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3.5 rounded-full bg-[#0078E8] hover:bg-[#0284c7] text-white font-bold text-sm shadow-md shadow-sky-500/25 transition-all active:scale-[0.99] disabled:opacity-50 mt-2 flex items-center justify-center gap-2"
+                >
+                    {loading ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                        'Sign Up'
+                    )}
+                </button>
+            </form>
+
+            <div className="mt-7 text-center text-xs text-gray-500 dark:text-neutral-400">
+                Already have an account?{' '}
+                <Link
+                    to="/login"
+                    className="font-bold text-[#0078E8] dark:text-sky-400 hover:underline"
+                >
+                    Sign In
+                </Link>
+            </div>
+        </AuthShell>
     );
 }

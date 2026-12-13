@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState } from 'react';
-import { ArrowLeft, Mail, Lock, Loader2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Mail, Lock, Loader2, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '@/services/auth';
+import { AuthShell, OtpVerifyScreen } from '@/components/auth/AuthShell';
+import { useWebMCPAuth } from '@/hooks/useWebMCPAuth';
 
 type Step = 'email' | 'code' | 'password' | 'success';
 
 export default function ResetPasswordPage() {
+    const navigate = useNavigate();
     const [step, setStep] = useState<Step>('email');
     const [email, setEmail] = useState('');
     const [code, setCode] = useState('');
@@ -20,9 +23,14 @@ export default function ResetPasswordPage() {
     const [error, setError] = useState('');
     const [cooldown, setCooldown] = useState(0);
 
+    useWebMCPAuth({
+        page: 'reset-password',
+        step,
+    });
+
     React.useEffect(() => {
         if (cooldown <= 0) return;
-        const t = setTimeout(() => setCooldown(c => c - 1), 1000);
+        const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
         return () => clearTimeout(t);
     }, [cooldown]);
 
@@ -32,7 +40,7 @@ export default function ResetPasswordPage() {
         setLoading(true);
 
         try {
-            const response = await authService.requestPasswordReset(email);
+            const response = await authService.requestPasswordReset(email.trim().toLowerCase());
             setCooldown(response.cooldown_seconds || 60);
             setStep('code');
         } catch (err: any) {
@@ -48,10 +56,10 @@ export default function ResetPasswordPage() {
         setLoading(true);
 
         try {
-            await authService.verifyPasswordResetCode(email, code);
+            await authService.verifyPasswordResetCode(email.trim().toLowerCase(), code);
             setStep('password');
         } catch (err: any) {
-            setError(err?.response?.data?.detail || 'Invalid or expired code');
+            setError(err?.response?.data?.detail || err?.message || 'Invalid or expired code');
         } finally {
             setLoading(false);
         }
@@ -74,7 +82,7 @@ export default function ResetPasswordPage() {
         setLoading(true);
 
         try {
-            await authService.resetPassword(email, code, password);
+            await authService.resetPassword(email.trim().toLowerCase(), code, password);
             setStep('success');
         } catch (err: any) {
             setError(err?.response?.data?.detail || 'Failed to reset password');
@@ -89,7 +97,7 @@ export default function ResetPasswordPage() {
         setLoading(true);
 
         try {
-            const response = await authService.requestPasswordReset(email);
+            const response = await authService.requestPasswordReset(email.trim().toLowerCase());
             setCooldown(response.cooldown_seconds || 60);
         } catch (err: any) {
             setError(err?.response?.data?.detail || 'Failed to resend code');
@@ -98,203 +106,174 @@ export default function ResetPasswordPage() {
         }
     };
 
+    if (step === 'code') {
+        return (
+            <OtpVerifyScreen
+                target={email}
+                code={code}
+                onChangeCode={setCode}
+                onSubmit={handleVerifyCode}
+                onBack={() => {
+                    setStep('email');
+                    setCode('');
+                    setError('');
+                }}
+                onResend={handleResendCode}
+                cooldown={cooldown}
+                loading={loading}
+                error={error}
+                submitLabel="Verify"
+            />
+        );
+    }
+
+    const subtitle =
+        step === 'email'
+            ? 'Enter your email address to receive a verification code'
+            : step === 'password'
+            ? 'Create a strong new password for your account'
+            : 'Your password has been updated';
+
     return (
-        <div className="min-h-[calc(100dvh-4rem)] sm:min-h-[calc(100vh-8rem)] flex flex-col justify-start sm:justify-center sm:items-center px-4 sm:px-6 py-6 sm:py-12 bg-white sm:bg-gradient-to-br sm:from-slate-50 sm:to-slate-100 dark:bg-black sm:dark:from-neutral-950 sm:dark:to-black">
-            <div className="w-full max-w-lg mx-auto">
-                {/* Header */}
-                <Link to="/" className="inline-flex items-center gap-2 text-sm font-bold text-primary dark:text-sky-400 hover:text-primary-dark mb-4 sm:mb-6">
-                    <ArrowLeft className="h-4 w-4" />
-                    Back to home
-                </Link>
-
-                <div className="bg-transparent sm:bg-white sm:dark:bg-neutral-950 rounded-none sm:rounded-3xl border-0 sm:border sm:border-gray-100 sm:dark:border-neutral-800 shadow-none sm:shadow-xl p-0 sm:p-8 md:p-10 space-y-6">
-                    {step !== 'success' && (
-                        <>
-                            <div>
-                                <h1 className="text-3xl font-black text-gray-900 dark:text-neutral-50">Reset Password</h1>
-                                <p className="text-base text-gray-600 dark:text-neutral-300 mt-1.5">
-                                    {step === 'email' && "Enter your email address to receive a reset code"}
-                                    {step === 'code' && "Enter the code we sent to your email"}
-                                    {step === 'password' && "Create a new password for your account"}
-                                </p>
-                            </div>
-
-                            {error && (
-                                <div className="bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 text-xs font-bold p-3 rounded-2xl border border-red-100 dark:border-red-900/30">
-                                    {error}
-                                </div>
-                            )}
-                        </>
-                    )}
-
-                    {step === 'email' && (
-                        <form onSubmit={handleRequestCode} className="space-y-4">
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-bold text-gray-600 dark:text-neutral-300">Email Address</label>
-                                <div className="relative">
-                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                                    <input
-                                        type="email"
-                                        required
-                                        placeholder="Enter your email..."
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        className="w-full rounded-2xl border border-gray-200 dark:border-neutral-800 bg-slate-50 dark:bg-black pl-11 pr-4 py-3.5 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:text-neutral-50"
-                                    />
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="btn-premium w-full bg-primary text-white py-3.5 text-base shadow-lg shadow-primary/20 hover:bg-primary-dark disabled:opacity-50 mt-2"
-                            >
-                                {loading ? (
-                                    <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-                                ) : (
-                                    'Send Reset Code'
-                                )}
-                            </button>
-                        </form>
-                    )}
-
-                    {step === 'code' && (
-                        <form onSubmit={handleVerifyCode} className="space-y-4">
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-bold text-gray-600 dark:text-neutral-300">Verification Code</label>
-                                <p className="text-xs text-gray-500 dark:text-neutral-400 mb-2">
-                                    We sent a code to {email}
-                                </p>
-                                <input
-                                    type="text"
-                                    required
-                                    inputMode="numeric"
-                                    placeholder="6-digit code"
-                                    value={code}
-                                    onChange={(e) => setCode(e.target.value)}
-                                    maxLength={6}
-                                    className="w-full rounded-2xl border border-gray-200 dark:border-neutral-800 bg-slate-50 dark:bg-black px-4 py-3 text-lg font-bold tracking-[0.25em] text-center outline-none focus:border-primary focus:bg-white dark:text-neutral-50"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs text-gray-500 dark:text-neutral-400">
-                                    Didn't receive the code?
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={handleResendCode}
-                                    disabled={cooldown > 0}
-                                    className="text-xs font-bold text-primary dark:text-sky-400 hover:underline disabled:text-gray-400 disabled:dark:text-neutral-300 disabled:cursor-not-allowed"
-                                >
-                                    {cooldown > 0 ? `Resend in ${cooldown}s` : '🔄 Resend'}
-                                </button>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="btn-premium w-full bg-primary text-white py-3.5 text-base shadow-lg shadow-primary/20 hover:bg-primary-dark disabled:opacity-50 mt-2"
-                            >
-                                {loading ? (
-                                    <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-                                ) : (
-                                    'Verify Code'
-                                )}
-                            </button>
-                        </form>
-                    )}
-
-                    {step === 'password' && (
-                        <form onSubmit={handleResetPassword} className="space-y-4">
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-bold text-gray-600 dark:text-neutral-300">New Password</label>
-                                <div className="relative">
-                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                                    <input
-                                        type={showPassword ? 'text' : 'password'}
-                                        required
-                                        minLength={8}
-                                        placeholder="At least 8 characters"
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        className="w-full rounded-2xl border border-gray-200 dark:border-neutral-800 bg-slate-50 dark:bg-black pl-11 pr-16 py-3.5 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:text-neutral-50"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword(s => !s)}
-                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-gray-400 hover:text-primary dark:hover:text-sky-400"
-                                    >
-                                        {showPassword ? 'HIDE' : 'SHOW'}
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-bold text-gray-600 dark:text-neutral-300">Confirm Password</label>
-                                <div className="relative">
-                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                                    <input
-                                        type={showConfirm ? 'text' : 'password'}
-                                        required
-                                        minLength={8}
-                                        placeholder="Confirm your password"
-                                        value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                        className="w-full rounded-2xl border border-gray-200 dark:border-neutral-800 bg-slate-50 dark:bg-black pl-11 pr-16 py-3.5 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:text-neutral-50"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowConfirm(s => !s)}
-                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-gray-400 hover:text-primary dark:hover:text-sky-400"
-                                    >
-                                        {showConfirm ? 'HIDE' : 'SHOW'}
-                                    </button>
-                                </div>
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="btn-premium w-full bg-primary text-white py-3.5 text-base shadow-lg shadow-primary/20 hover:bg-primary-dark disabled:opacity-50 mt-2"
-                            >
-                                {loading ? (
-                                    <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-                                ) : (
-                                    'Reset Password'
-                                )}
-                            </button>
-                        </form>
-                    )}
-
-                    {step === 'success' && (
-                        <div className="space-y-6 text-center py-4">
-                            <div className="mx-auto w-16 h-16 bg-green-100 dark:bg-green-950/30 rounded-full flex items-center justify-center">
-                                <span className="text-3xl">✅</span>
-                            </div>
-
-                            <div>
-                                <h2 className="text-xl font-black text-gray-900 dark:text-neutral-50">Password Reset</h2>
-                                <p className="text-sm text-gray-600 dark:text-neutral-300 mt-2">
-                                    Your password has been successfully reset. You can now sign in with your new password.
-                                </p>
-                            </div>
-
-                            <Link to="/login" className="btn-premium w-full bg-[#18181b] hover:bg-black text-white py-3.5 text-sm font-bold rounded-2xl flex items-center justify-center shadow-md transition-all">
-                                Sign In Now
-                            </Link>
-                        </div>
-                    )}
-
-                    {step !== 'success' && (
-                        <p className="text-xs text-gray-500 dark:text-neutral-400 text-center font-medium">
-                            <Link to="/login" className="text-sky-600 dark:text-sky-400 hover:underline font-bold">
-                                Back to sign in
-                            </Link>
-                        </p>
-                    )}
+        <AuthShell
+            title={step === 'success' ? 'All Done!' : 'Reset Password'}
+            subtitle={subtitle}
+            onBack={() => (step === 'password' ? setStep('code') : navigate('/login'))}
+        >
+            {error && (
+                <div className="mb-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/50 text-red-600 dark:text-red-400 text-xs font-bold">
+                    {error}
                 </div>
-            </div>
-        </div>
+            )}
+
+            {step === 'email' && (
+                <form onSubmit={handleRequestCode} className="space-y-4">
+                    <div className="space-y-1.5">
+                        <label htmlFor="reset-email" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                            Email Address
+                        </label>
+                        <div className="relative">
+                            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <input
+                                id="reset-email"
+                                type="email"
+                                required
+                                autoComplete="email"
+                                placeholder="example@gmail.com"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-4 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                            />
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full py-3.5 rounded-full bg-[#0078E8] hover:bg-[#0284c7] text-white font-bold text-sm shadow-md shadow-sky-500/25 transition-all active:scale-[0.99] disabled:opacity-50 mt-2 flex items-center justify-center"
+                    >
+                        {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Send Reset Code'}
+                    </button>
+                </form>
+            )}
+
+            {step === 'password' && (
+                <form onSubmit={handleResetPassword} className="space-y-4">
+                    <div className="space-y-1.5">
+                        <label htmlFor="reset-new-password" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                            New Password
+                        </label>
+                        <div className="relative">
+                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <input
+                                id="reset-new-password"
+                                type={showPassword ? 'text' : 'password'}
+                                required
+                                minLength={8}
+                                autoComplete="new-password"
+                                placeholder="At least 8 characters"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-11 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((s) => !s)}
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <label htmlFor="reset-confirm-password" className="text-xs font-bold text-gray-700 dark:text-neutral-300">
+                            Confirm Password
+                        </label>
+                        <div className="relative">
+                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <input
+                                id="reset-confirm-password"
+                                type={showConfirm ? 'text' : 'password'}
+                                required
+                                minLength={8}
+                                autoComplete="new-password"
+                                placeholder="Confirm your password"
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                className="w-full rounded-xl bg-slate-100/90 dark:bg-neutral-900 border border-transparent focus:border-[#0078E8] focus:bg-white dark:focus:bg-neutral-950 pl-11 pr-11 py-3.5 text-sm font-medium outline-none text-gray-900 dark:text-white transition-all placeholder:text-gray-400"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirm((s) => !s)}
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200"
+                                aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                            >
+                                {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full py-3.5 rounded-full bg-[#0078E8] hover:bg-[#0284c7] text-white font-bold text-sm shadow-md shadow-sky-500/25 transition-all active:scale-[0.99] disabled:opacity-50 mt-2 flex items-center justify-center"
+                    >
+                        {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Reset Password'}
+                    </button>
+                </form>
+            )}
+
+            {step === 'success' && (
+                <div className="space-y-6 text-center py-4">
+                    <div className="mx-auto w-16 h-16 bg-emerald-50 dark:bg-emerald-950/30 rounded-full flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="w-9 h-9" />
+                    </div>
+
+                    <div>
+                        <h2 className="text-xl font-black text-gray-900 dark:text-neutral-50">Password Reset</h2>
+                        <p className="text-sm text-gray-600 dark:text-neutral-300 mt-2">
+                            Your password has been successfully reset. You can now sign in with your new password.
+                        </p>
+                    </div>
+
+                    <Link
+                        to="/login"
+                        className="w-full py-3.5 rounded-full bg-[#0078E8] hover:bg-[#0284c7] text-white text-sm font-bold flex items-center justify-center shadow-md shadow-sky-500/25 transition-all"
+                    >
+                        Sign In Now
+                    </Link>
+                </div>
+            )}
+
+            {step !== 'success' && (
+                <p className="text-xs text-gray-500 dark:text-neutral-400 text-center font-medium mt-7">
+                    <Link to="/login" className="text-[#0078E8] dark:text-sky-400 hover:underline font-bold">
+                        Back to Sign In
+                    </Link>
+                </p>
+            )}
+        </AuthShell>
     );
 }

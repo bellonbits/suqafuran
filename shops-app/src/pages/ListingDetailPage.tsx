@@ -962,7 +962,7 @@ export default function ProductDetailPage() {
                         <span className="truncate">Make Offer</span>
                     </button>
                     <Link
-                        to={`/messages?userId=${listing.owner_id}&productId=${listing.id}`}
+                        href={`/messages?userId=${listing.owner_id}&productId=${listing.id}`}
                         onClick={() => {
                             analyticsService.trackClick({
                                 event_type: 'chat',

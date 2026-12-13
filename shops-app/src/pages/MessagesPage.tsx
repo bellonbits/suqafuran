@@ -916,7 +916,7 @@ function MessagesPageContent() {
     };
 
     return (
-        <div className="w-full h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px)-4.5rem)] md:h-[calc(100vh-8rem)] md:max-w-7xl md:mx-auto md:px-6 md:py-6 p-0">
+        <div className="w-full h-[calc(100dvh-3rem-env(safe-area-inset-top,0px))] md:h-[calc(100vh-8rem)] md:max-w-7xl md:mx-auto md:px-6 md:py-6 p-0 pb-[env(safe-area-inset-bottom)] md:pb-6">
             <div className="h-full rounded-none md:rounded-[32px] overflow-hidden bg-white border-0 md:border md:border-gray-100 md:shadow-2xl dark:bg-neutral-950 dark:border-neutral-800 flex">
 
                 {/* Conversations Left Panel */}
@@ -1083,7 +1083,7 @@ function MessagesPageContent() {
 
                 {/* Conversation Right Panel */}
                 <div className={`${selectedUserId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-h-0 h-full min-w-0 bg-white dark:bg-neutral-950 overflow-hidden relative`}>
-                    {selectedUserId && selectedConversation ? (
+                    {selectedUserId ? (
                         <>
                             {/* Chat Header */}
                             <div className="p-3 sm:p-3.5 border-b border-gray-100 dark:border-neutral-800 flex items-center justify-between bg-white dark:bg-neutral-950 shrink-0">
@@ -1103,7 +1103,7 @@ function MessagesPageContent() {
                                         title="View Seller Shop Profile"
                                     >
                                         <div className="relative shrink-0">
-                                            {selectedConversation.other_user_avatar ? (
+                                            {selectedConversation?.other_user_avatar ? (
                                                 <img
                                                     src={selectedConversation.other_user_avatar}
                                                     alt={selectedConversation.other_user_name}
@@ -1111,7 +1111,7 @@ function MessagesPageContent() {
                                                 />
                                             ) : (
                                                 <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-sm group-hover:scale-105 group-hover:ring-2 group-hover:ring-orange-500/40 transition-all">
-                                                    {(selectedConversation.other_user_name || 'U').charAt(0).toUpperCase()}
+                                                    {(selectedConversation?.other_user_name || 'S').charAt(0).toUpperCase()}
                                                 </div>
                                             )}
                                             <span
@@ -1120,7 +1120,7 @@ function MessagesPageContent() {
                                         </div>
                                         <div className="min-w-0">
                                             <h3 className="text-xs sm:text-sm font-black text-gray-900 dark:text-neutral-50 truncate flex items-center gap-1.5 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-                                                <span>{selectedConversation.other_user_name || `User ${selectedConversation.other_user_id}`}</span>
+                                                <span>{selectedConversation?.other_user_name || `User ${selectedUserId}`}</span>
                                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-orange-600 bg-orange-50 dark:bg-orange-950/40 px-1.5 py-0.5 rounded-md">
                                                     <Store className="w-2.5 h-2.5" />
                                                     Shop

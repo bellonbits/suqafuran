@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import React from 'react';
 
 interface LinkProps {
-  href: string;
+  href?: string;
+  to?: string;
   children: React.ReactNode;
   className?: string;
   onClick?: (e: React.MouseEvent) => void;
@@ -10,17 +11,18 @@ interface LinkProps {
 }
 
 const Link = React.forwardRef<HTMLAnchorElement, LinkProps>(
-  ({ href, children, onClick, ...props }, ref) => {
+  ({ href, to, children, onClick, ...props }, ref) => {
     const navigate = useNavigate();
+    const target = href ?? to ?? '/';
 
     const handleClick = (e: React.MouseEvent) => {
       e.preventDefault();
       onClick?.(e);
-      navigate(href);
+      navigate(target);
     };
 
     return (
-      <a ref={ref} href={href} onClick={handleClick} {...props}>
+      <a ref={ref} href={target} onClick={handleClick} {...props}>
         {children}
       </a>
     );

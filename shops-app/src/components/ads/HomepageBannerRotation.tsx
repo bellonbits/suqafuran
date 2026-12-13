@@ -76,12 +76,8 @@ export function HomepageBannerRotation({
   const fetchBanners = async () => {
     try {
       const data = await advertisingService.getActiveBanners();
-      // Show banners that are NOT hero-only (i.e. sponsored, all, or legacy unassigned)
-      let sponsored = data.filter((b) => b.placement !== 'hero');
-      if (sponsored.length === 0 && data.length > 0) {
-        // Fallback: if all banners happen to be hero, hero gets data[0], sponsored gets the rest
-        sponsored = data.length > 1 ? data.slice(1) : data;
-      }
+      // Show only uploaded sponsored/all banners (never fall back to hero or default banners)
+      const sponsored = data.filter((b) => b.placement !== 'hero');
       setBanners(sponsored);
       setCurrentIndex(0);
     } catch (error) {
@@ -324,9 +320,9 @@ export function HomepageBannerRotation({
   };
 
   if (pair) {
-    const fillerCount = Math.max(0, MIN_CARDS - banners.length - (secondary ? 1 : 0));
-    const activeFillers = fillers.slice(0, fillerCount);
-    const totalCount = banners.length + (secondary ? 1 : 0) + activeFillers.length;
+    if (loading) return null;
+    if (banners.length === 0) return null;
+    const totalCount = banners.length;
 
     // Ensure cards fit the container cleanly:
     // 1 card: 100% width
@@ -407,10 +403,6 @@ export function HomepageBannerRotation({
               >
                 {poster(banner, i === 0)}
               </div>
-            ))}
-            {secondary && <div className={card}>{secondary}</div>}
-            {activeFillers.map((filler, i) => (
-              <div key={`filler-${i}`} className={card}>{filler}</div>
             ))}
           </div>
 
