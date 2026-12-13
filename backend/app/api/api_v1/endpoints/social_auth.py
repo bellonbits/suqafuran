@@ -165,8 +165,11 @@ async def auth_callback_provider(
     else:
         if not user.email_verified:
             user.email_verified = True
+            if not user.is_active and not getattr(user, "is_suspended", False) and not getattr(user, "is_banned", False):
+                user.is_active = True
             db.add(user)
             db.commit()
+            db.refresh(user)
         SUCCESSFUL_LOGINS_TOTAL.inc()
     
     if not user.is_active:
