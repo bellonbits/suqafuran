@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCart } from '@/store/useCart';
 import { useLocationStore } from '@/store/useLocation';
 import { useAuthStore } from '@/store/useAuth';
+import { locationService } from '@/services/location';
 import api from '@/services/api';
 import { 
   ChevronLeft, 
@@ -107,30 +108,46 @@ export default function CheckoutPage() {
     });
   }, [cartItems]);
 
-  // Get buyer's current location
+  // Get buyer's current location (uses native Capacitor Geolocation on mobile)
   useEffect(() => {
-    if (typeof window !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
+    let active = true;
+    locationService
+      .getCurrentLocation({ enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 })
+      .then((result) => {
+        if (!active) return;
+        if (result.coords) {
+          const detectedAddress =
+            result.geocode?.city ||
+            result.geocode?.region ||
+            city ||
+            `${result.coords.latitude.toFixed(4)}, ${result.coords.longitude.toFixed(4)}`;
           setCurrentLocation({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            address: city || `${position.coords.latitude.toFixed(4)}, ${position.coords.longitude.toFixed(4)}`,
+            lat: result.coords.latitude,
+            lng: result.coords.longitude,
+            address: detectedAddress,
           });
-          setLocationLoading(false);
-        },
-        (error) => {
-          console.error('Error getting location:', error);
+        } else {
           setCurrentLocation({
             lat: -1.2921,
             lng: 36.8219,
             address: city || 'Nairobi, Kenya',
           });
-          setLocationLoading(false);
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-      );
-    }
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrentLocation({
+          lat: -1.2921,
+          lng: 36.8219,
+          address: city || 'Nairobi, Kenya',
+        });
+      })
+      .finally(() => {
+        if (active) setLocationLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [city]);
 
   // Group items by seller

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import api from '@/services/api';
 import { imageService } from '@/services/imageService';
+import { locationService } from '@/services/location';
 import { loadGoogleMapsScript } from '@/lib/googleMaps';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -208,27 +209,23 @@ export default function ShopPage() {
     initMap();
   }, [activeTab]);
 
-  const getCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser');
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        setShopData(prev => ({ ...prev, latitude, longitude }));
-        if (mapInstance.current && markerRef.current) {
-          const newPos = { lat: latitude, lng: longitude };
-          mapInstance.current.setCenter(newPos);
-          markerRef.current.setPosition(newPos);
-        }
-      },
-      (error) => {
-        console.error('Error getting location:', error);
-        alert('Could not retrieve your location. Please check your browser permissions.');
+  const getCurrentLocation = async () => {
+    try {
+      const result = await locationService.getCurrentLocation({ enableHighAccuracy: true, timeout: 10000 });
+      if (!result.coords) {
+        alert(result.reason || 'Could not retrieve your location. Please check your permissions.');
+        return;
       }
-    );
+      const { latitude, longitude } = result.coords;
+      setShopData(prev => ({ ...prev, latitude, longitude }));
+      if (mapInstance.current && markerRef.current) {
+        const newPos = { lat: latitude, lng: longitude };
+        mapInstance.current.setCenter(newPos);
+        markerRef.current.setPosition(newPos);
+      }
+    } catch {
+      alert('Could not retrieve your location. Please check your permissions.');
+    }
   };
 
   const loadShopData = async () => {
