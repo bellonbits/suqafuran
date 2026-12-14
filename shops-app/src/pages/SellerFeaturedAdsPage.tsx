@@ -175,7 +175,7 @@ export default function FeaturedAdsPage() {
   const totalCost = selectedPrice * duration;
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-6xl space-y-8">
+    <div className="w-full py-6 px-4 sm:px-6 max-w-[1440px] mx-auto space-y-8">
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Featured Advertising</h1>

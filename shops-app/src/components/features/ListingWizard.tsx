@@ -581,7 +581,7 @@ export const ListingWizard: React.FC = () => {
           price: formData.price,
           pricing_type: formData.price_type,
         });
-        router.push(`/listings/${result.id}`);
+        router.push(`/listing/${result.id}`);
       }
     } catch (err: any) {
       const statusCode = err?.response?.status;
@@ -913,8 +913,8 @@ export const ListingWizard: React.FC = () => {
     // stacked top paddings before any content appeared, and a forced
     // full-viewport height that left a large empty gap below the Back/Next
     // buttons since the actual form content doesn't fill 100vh.
-    <div className="bg-white dark:bg-black">
-      <div className="max-w-4xl mx-auto">
+    <div className="bg-white dark:bg-black w-full">
+      <div className="w-full max-w-5xl mx-auto">
         {/* Header */}
         <div className="mb-6 md:mb-8 bg-slate-50/70 dark:bg-neutral-900/50 border border-slate-100 dark:border-neutral-800/70 p-4 sm:p-6 rounded-3xl shadow-xs">
           <div className="flex items-center justify-between mb-4 sm:mb-6">
@@ -990,7 +990,7 @@ export const ListingWizard: React.FC = () => {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
-          className="bg-white dark:bg-neutral-950 rounded-2xl mb-8"
+          className="bg-white dark:bg-neutral-950 rounded-3xl border border-slate-100 dark:border-neutral-800/80 p-5 sm:p-8 shadow-xs mb-8"
         >
           <div className="mb-6 md:mb-8">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mb-1.5">

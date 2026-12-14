@@ -722,7 +722,7 @@ const PostAdPage: React.FC = () => {
     return (
         <div className="min-h-screen bg-[#f4f6f8] pb-12 pt-4 px-3 w-full">
             {/* Header Toolbar Card */}
-            <div className="bg-white rounded-md shadow-sm p-4 mb-4 max-w-2xl mx-auto relative flex flex-col items-center border-b-[1.5px] border-gray-200/60">
+            <div className="bg-white rounded-md shadow-sm p-4 mb-4 max-w-4xl mx-auto relative flex flex-col items-center border-b-[1.5px] border-gray-200/60">
                 <div className="w-full flex items-center justify-between mb-2">
                     {step === 2 ? (
                         <button type="button" onClick={() => { setStep(1); window.scrollTo(0,0); }} className="text-primary-500 font-bold flex items-center text-[13px] gap-1 hover:bg-primary-50 px-2 py-1.5 rounded-md transition-colors">
@@ -778,7 +778,7 @@ const PostAdPage: React.FC = () => {
                 </div>
             </div>
 
-            <form onSubmit={step === 1 ? (e => e.preventDefault()) : handleSubmit} noValidate className="max-w-2xl mx-auto">
+            <form onSubmit={step === 1 ? (e => e.preventDefault()) : handleSubmit} noValidate className="max-w-4xl mx-auto">
                 
                 {/* ── STEP 1: Basic Information ────────────────────────── */}
                 <div style={{ display: step === 1 ? 'block' : 'none' }}>
@@ -975,7 +975,7 @@ const PostAdPage: React.FC = () => {
 
                             {/* Media grid — drag to reorder, spinner while uploading */}
                             {localPreviews.length > 0 && (
-                                <div className="grid grid-cols-4 gap-2 mt-2">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
                                     {localPreviews.map((item, i) => (
                                         <div
                                             key={i}

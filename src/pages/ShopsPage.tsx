@@ -176,7 +176,7 @@ const ShopsPage: React.FC = () => {
       <div className="min-h-screen bg-gradient-to-b from-sky-50 to-white">
         {/* Header with back button and title */}
         <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-sky-100">
-          <div className="container mx-auto px-4 py-4">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
                 <button
@@ -208,7 +208,7 @@ const ShopsPage: React.FC = () => {
         </div>
 
         {/* Controls: Sort, Filter, View Mode */}
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between gap-3 flex-wrap">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3 flex-wrap">
           {/* Sort dropdown */}
           <div className="relative">
             <select
@@ -358,7 +358,7 @@ const ShopsPage: React.FC = () => {
                     <Sparkles className="h-5 w-5 text-amber-500" />
                     Featured Shops
                   </h2>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-4 mb-8">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-8">
                     {featuredShops.map(shop => (
                       <ShopCard key={shop.id} shop={shop} />
                     ))}
@@ -369,7 +369,7 @@ const ShopsPage: React.FC = () => {
 
               {/* Loading State */}
               {isLoading && (
-                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {[...Array(6)].map((_, i) => (
                     <SkeletonShopCard key={i} />
                   ))}
@@ -413,7 +413,7 @@ const ShopsPage: React.FC = () => {
                 <div
                   className={cn(
                     viewMode === 'grid'
-                      ? 'grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                      ? 'grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
                       : 'space-y-3'
                   )}
                 >

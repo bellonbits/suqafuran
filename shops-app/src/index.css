@@ -83,21 +83,42 @@
 html, body {
   margin: 0;
   padding: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
+  max-width: 100vw;
+  overflow-x: clip;
   background-color: var(--background);
   color: var(--foreground);
   scroll-behavior: smooth;
-  overscroll-behavior: none;
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   box-sizing: border-box;
 }
 
+@layer base {
+  img, video {
+    max-width: 100%;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--primary, #38bdf8);
+    outline-offset: 2px;
+  }
+}
+
 /* Ensure the full viewport is used including behind status bar (iOS viewport-fit=cover) */
 html {
-  height: 100%;
+  min-height: 100%;
+  overflow-y: auto;
   -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-y: visible;
 }
 
 input,

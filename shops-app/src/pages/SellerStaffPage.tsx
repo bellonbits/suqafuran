@@ -259,7 +259,7 @@ export default function StaffPage() {
   const currentCount = staff.length + 1; // +1 for Owner
 
   return (
-    <div className="space-y-5 pb-20 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-5 pb-20 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Top Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">

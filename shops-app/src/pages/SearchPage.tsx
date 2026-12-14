@@ -317,7 +317,7 @@ function SearchPageContent() {
 
                         {/* Results */}
                         {isLoading ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                                 {Array.from({ length: 8 }).map((_, i) => (
                                     <div key={i} className="animate-pulse space-y-3 bg-white dark:bg-neutral-950 rounded-2xl p-3">
                                         <div className="aspect-square rounded-xl bg-gray-200 dark:bg-neutral-900" />
@@ -338,7 +338,7 @@ function SearchPageContent() {
                                 )}
                             </div>
                         ) : viewMode === 'grid' ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                                 {pageItems.map((listing, i) => (
                                     <ListingCard
                                         key={listing.id}

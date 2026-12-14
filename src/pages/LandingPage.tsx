@@ -266,7 +266,7 @@ const LandingPage: React.FC = () => {
 
                 {/* Hot Deals Grid */}
                 {(hotDealsLoading || hotDeals.length > 0) && (
-                    <div className="grid grid-cols-2 gap-3 px-4 pb-6 border-b border-gray-100 mb-6" style={{ minHeight: '200px' }}>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 px-4 pb-6 border-b border-gray-100 mb-6" style={{ minHeight: '200px' }}>
                         {hotDealsLoading ? (
                             Array.from({ length: 4 }).map((_, i) => (
                                 <div key={`hot-skel-${i}`} className="w-full h-[200px] bg-white rounded-xl animate-pulse shadow-sm" />
@@ -314,7 +314,7 @@ const LandingPage: React.FC = () => {
                         <Loader2 className="w-7 h-7 animate-spin text-primary-400" />
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 gap-3 px-4 pb-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 px-4 pb-4">
                         {displayAds.map((ad, idx) => (
                             <ProductCard
                                 key={ad.id}
@@ -379,7 +379,7 @@ const LandingPage: React.FC = () => {
             <div className="hidden lg:block">
                 {/* Hero */}
                 <section className="relative bg-primary-500 pt-14 pb-24">
-                    <div className="container mx-auto px-4 flex flex-col items-center">
+                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center">
                         <h1 className="text-3xl font-extrabold text-white mb-8 tracking-tight">
                             {t('landing.heroTitle')}
                         </h1>
@@ -400,7 +400,7 @@ const LandingPage: React.FC = () => {
 
                 {/* Main content — sidebar + feed */}
                 <section className="py-8 bg-[#f0f3f8]">
-                    <div className="container mx-auto px-4">
+                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
                         <div className="flex gap-0 items-start">
 
                             {/* ── LEFT: Category Directory sidebar ── */}
@@ -549,13 +549,13 @@ const LandingPage: React.FC = () => {
                                         <Button variant="ghost" className="text-primary-600 text-sm" onClick={() => navigate('/search')}>{t('landing.seeAll')}</Button>
                                     </div>
                                     {adsLoading ? (
-                                        <div className="grid grid-cols-2 xl:grid-cols-3 gap-4" style={{ minHeight: '450px' }}>
-                                            {Array.from({ length: 6 }).map((_, i) => (
+                                        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" style={{ minHeight: '450px' }}>
+                                            {Array.from({ length: 8 }).map((_, i) => (
                                                 <div key={`feat-skel-${i}`} className="w-full h-[225px] bg-gray-50 rounded-xl animate-pulse" />
                                             ))}
                                         </div>
                                     ) : (
-                                        <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
+                                        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                                             {displayAds.map((ad, idx) => (
                                                 <ProductCard
                                                     key={ad.id}
@@ -587,7 +587,7 @@ const LandingPage: React.FC = () => {
                 {/* Desktop CTA */}
                 <section className="py-12 bg-primary-500 relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-1/3 h-full bg-white/10 skew-x-12 transform origin-top-right" />
-                    <div className="container mx-auto px-4 relative z-10">
+                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                         <div className="max-w-3xl">
                             <h2 className="text-4xl font-bold mb-4 text-black">{t('landing.ctaTitle')}</h2>
                             <p className="text-lg text-black/80 mb-8">{t('landing.ctaSubtitle')}</p>

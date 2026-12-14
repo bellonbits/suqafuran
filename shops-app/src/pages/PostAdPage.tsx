@@ -7,23 +7,14 @@ import { ListingWizard } from '@/components/features/ListingWizard';
 import { ArrowLeft, Loader2, ShieldCheck, Store } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '@/services/api';
-
-function hasSellerRole(user: any): boolean {
-    if (!user) return false;
-    return Boolean(
-        user.is_seller ||
-        user.is_admin ||
-        user.role === 'seller' ||
-        user.role === 'admin'
-    );
-}
+import { canUserSell } from '@/lib/sellerAccess';
 
 export default function PostAdPage() {
     const { isAuthenticated, isHydrated, user } = useAuthStore();
     const openAuthModal = useAuthModal((s) => s.open);
     const navigate = useNavigate();
     const [checkingSeller, setCheckingSeller] = useState(false);
-    const [isSeller, setIsSeller] = useState<boolean>(() => hasSellerRole(user));
+    const [isSeller, setIsSeller] = useState<boolean>(() => canUserSell(user));
 
     useEffect(() => {
         if (!isHydrated || !isAuthenticated || !user?.id) {
@@ -31,7 +22,7 @@ export default function PostAdPage() {
             setCheckingSeller(false);
             return;
         }
-        if (hasSellerRole(user)) {
+        if (canUserSell(user)) {
             setIsSeller(true);
             setCheckingSeller(false);
             return;
@@ -39,9 +30,15 @@ export default function PostAdPage() {
 
         let active = true;
         setCheckingSeller(true);
-        api.get(`/sellers/${user.id}/is-seller`)
-            .then((res) => {
-                if (active) setIsSeller(res.data?.is_seller === true);
+        Promise.allSettled([
+            api.get('/users/me'),
+            api.get(`/sellers/${user.id}/is-seller`),
+        ])
+            .then(([meRes, sellerRes]) => {
+                if (!active) return;
+                const meUser = meRes.status === 'fulfilled' ? meRes.value.data : null;
+                const sellerOk = sellerRes.status === 'fulfilled' && sellerRes.value.data?.is_seller === true;
+                setIsSeller(meUser ? canUserSell(meUser) : (canUserSell(user) || sellerOk));
             })
             .catch(() => {
                 if (active) setIsSeller(false);
@@ -57,7 +54,7 @@ export default function PostAdPage() {
 
     if (isHydrated && !isAuthenticated) {
         return (
-            <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
+            <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
                 <p className="font-bold text-gray-500">Sign in to post an ad.</p>
                 <button
                     onClick={() => openAuthModal('signin')}
@@ -71,7 +68,7 @@ export default function PostAdPage() {
 
     if (checkingSeller) {
         return (
-            <div className="mx-auto max-w-4xl px-4 py-20 flex flex-col items-center justify-center gap-3">
+            <div className="mx-auto w-full max-w-6xl px-4 py-20 flex flex-col items-center justify-center gap-3">
                 <Loader2 className="w-8 h-8 animate-spin text-orange-500" />
                 <p className="text-sm font-semibold text-gray-500 dark:text-neutral-400">
                     Checking seller verification...
@@ -82,7 +79,7 @@ export default function PostAdPage() {
 
     if (!isSeller) {
         return (
-            <div className="mx-auto max-w-xl px-4 py-12 sm:py-16">
+            <div className="mx-auto w-full max-w-xl px-4 py-12 sm:py-16">
                 <button
                     onClick={() => navigate(-1)}
                     className="w-10 h-10 rounded-full border border-slate-200 dark:border-neutral-800 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-900 transition-colors mb-6 shadow-xs"
@@ -101,7 +98,7 @@ export default function PostAdPage() {
                             Complete Your Verification to Sell
                         </h1>
                         <p className="text-sm text-gray-600 dark:text-neutral-300 leading-relaxed">
-                            Your account is currently registered as a buyer. Please complete your seller verification before listing products on Suqafuran.
+                            Your account verification is currently pending. Please complete your verification process before accessing the Seller Dashboard or posting products on Suqafuran.
                         </p>
                     </div>
 
@@ -129,7 +126,7 @@ export default function PostAdPage() {
     }
 
     return (
-        <div className="mx-auto max-w-4xl px-4 py-4 sm:px-6 sm:py-8">
+        <div className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-6 lg:px-8 sm:py-8">
             <button
                 onClick={() => navigate(-1)}
                 className="w-10 h-10 rounded-full border border-slate-200 dark:border-neutral-800 flex items-center justify-center text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-900 transition-colors mb-4 shadow-xs"

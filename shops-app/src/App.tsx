@@ -68,6 +68,7 @@ const AdminDisputesPage = lazy(() => import('./pages/AdminDisputesPage'))
 const AdminConversationsPage = lazy(() => import('./pages/AdminConversationsPage'))
 const AdminFraudPage = lazy(() => import('./pages/AdminFraudPage'))
 const AdminReportsPage = lazy(() => import('./pages/AdminReportsPage'))
+const AdminAttributionPage = lazy(() => import('./pages/AdminAttributionPage'))
 const AdminSupportPage = lazy(() => import('./pages/AdminSupportPage'))
 const AdminVerificationsPage = lazy(() => import('./pages/AdminVerificationsPage'))
 const AdminUnusualAccountsPage = lazy(() => import('./pages/AdminUnusualAccountsPage'))
@@ -144,7 +145,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1 min-w-0 w-full">
         <div className="flex-1 flex flex-col min-w-0 w-full">
-          <main className="flex-1 min-w-0 flex flex-col w-full">
+          <main className={isChatRoute ? "flex-1 min-w-0 flex flex-col w-full" : "flex-1 min-w-0 w-full"}>
             {children}
           </main>
           {!isChatRoute && (
@@ -168,6 +169,8 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 function ScrollToTop() {
   const { pathname } = useLocation()
   useEffect(() => {
+    document.body.style.overflow = ''
+    document.documentElement.style.overflow = ''
     window.scrollTo(0, 0)
   }, [pathname])
   return null
@@ -259,6 +262,7 @@ export default function App() {
       <Route element={<AppLayout><AiShopperPage /></AppLayout>} path="/ai-shopper" />
       <Route element={<AppLayout><AiShopperPage /></AppLayout>} path="/ai" />
       <Route element={<AppLayout><ListingDetailPage /></AppLayout>} path="/listing/:id" />
+      <Route element={<AppLayout><ListingDetailPage /></AppLayout>} path="/listings/:id" />
       <Route element={<AppLayout><CartPage /></AppLayout>} path="/cart" />
       <Route element={<AppLayout><CartPage /></AppLayout>} path="/checkout" />
 
@@ -328,6 +332,7 @@ export default function App() {
       <Route element={<ProtectedRoute requiredRole="admin"><AdminConversationsPage /></ProtectedRoute>} path="/admin-messages" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminFraudPage /></ProtectedRoute>} path="/admin-fraud" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminReportsPage /></ProtectedRoute>} path="/admin-reports" />
+      <Route element={<ProtectedRoute requiredRole="admin"><AdminAttributionPage /></ProtectedRoute>} path="/admin-dashboard/attribution" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminSupportPage /></ProtectedRoute>} path="/admin-support" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminVerificationsPage /></ProtectedRoute>} path="/admin-verifications" />
       <Route element={<ProtectedRoute requiredRole="admin"><AdminUnusualAccountsPage /></ProtectedRoute>} path="/admin-unusual-accounts" />

@@ -916,7 +916,7 @@ function MessagesPageContent() {
     };
 
     return (
-        <div className="w-full h-[calc(100dvh-3rem-env(safe-area-inset-top,0px))] md:h-[calc(100vh-8rem)] md:max-w-7xl md:mx-auto md:px-6 md:py-6 p-0 pb-[env(safe-area-inset-bottom)] md:pb-6">
+        <div className="w-full h-[calc(100dvh-3rem-env(safe-area-inset-top,0px))] md:h-[calc(100vh-6rem)] md:max-w-[1440px] md:mx-auto md:px-6 lg:px-8 md:py-5 p-0 pb-[env(safe-area-inset-bottom)] md:pb-5">
             <div className="h-full rounded-none md:rounded-[32px] overflow-hidden bg-white border-0 md:border md:border-gray-100 md:shadow-2xl dark:bg-neutral-950 dark:border-neutral-800 flex">
 
                 {/* Conversations Left Panel */}

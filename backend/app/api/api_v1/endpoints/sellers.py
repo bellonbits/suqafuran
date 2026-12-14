@@ -785,10 +785,6 @@ def check_is_seller(
         query = text("""
             SELECT 1
             FROM "user" u
-            INNER JOIN listing l
-                ON l.owner_id = u.id
-                AND l.status = 'active'
-                AND l.moderation_status = 'approved'
             WHERE u.id = :seller_id
               AND u.is_verified = true
               AND u.is_active = true

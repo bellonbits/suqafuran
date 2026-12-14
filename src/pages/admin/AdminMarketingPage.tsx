@@ -51,7 +51,7 @@ const AdminMarketingPage: React.FC = () => {
         : 0;
 
     return (
-        <div className="max-w-5xl mx-auto p-4 pb-16">
+        <div className="w-full pb-16">
             <div className="flex items-center justify-between mb-6">
                 <div>
                     <h1 className="text-xl font-extrabold text-gray-900 flex items-center gap-2">

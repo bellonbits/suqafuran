@@ -14,6 +14,7 @@ import { useCart } from '../../store/useCart';
 import { useT } from '../../lib/i18n';
 import { NotificationBell } from './NotificationBell';
 import api, { resolveMediaUrl } from '../../services/api';
+import { canUserSell } from '../../lib/sellerAccess';
 import { UniversalSearchBar } from '../search/UniversalSearchBar';
 
 const LocationPickerModal = lazy(() =>
@@ -70,17 +71,23 @@ export const Header: React.FC = () => {
         if (isAuthenticated && user) {
             const fetchUserStatus = async () => {
                 try {
-                    // Check seller status
-                    const sellerResponse = await api.get(`/sellers/${user.id}/is-seller`);
-                    setIsVerifiedSeller(sellerResponse.data?.is_seller === true);
+                    // Check user role & verification status
+                    const [sellerResponse, roleResponse] = await Promise.all([
+                        api.get(`/sellers/${user.id}/is-seller`).catch(() => null),
+                        api.get('/users/me').catch(() => null),
+                    ]);
+
+                    const meUser = roleResponse?.data;
+                    const verifiedOrSeller = meUser
+                        ? canUserSell(meUser)
+                        : Boolean(canUserSell(user) || sellerResponse?.data?.is_seller === true);
+                    setIsVerifiedSeller(verifiedOrSeller);
 
                     // Check user role (admin, agent, seller, etc.)
                     let detectedRole: 'admin' | 'agent' | 'seller' | null = null;
-                    
-                    // Try /users/me endpoint
-                    const roleResponse = await api.get('/users/me').catch(() => null);
-                    if (roleResponse?.data?.role) {
-                        detectedRole = roleResponse.data.role;
+
+                    if (meUser?.role) {
+                        detectedRole = meUser.role;
                     }
                     
                     // Fallback: check email for admin/agent keywords

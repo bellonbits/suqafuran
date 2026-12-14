@@ -88,7 +88,7 @@ export default function SettingsPage() {
   const storeEmail = user?.email || 'seller@suqafuran.com';
 
   return (
-    <div className="space-y-5 pb-20 max-w-xl mx-auto px-1 md:px-0">
+    <div className="space-y-5 pb-20 max-w-5xl mx-auto px-1 md:px-0">
       
       {/* ── Screen 3 Top Profile Header Banner ── */}
       <div

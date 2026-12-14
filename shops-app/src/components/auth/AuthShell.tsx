@@ -34,7 +34,7 @@ interface AuthShellProps {
 export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps) {
     return (
         <div className="min-h-[calc(100dvh-3rem)] md:min-h-[calc(100vh-5rem)] bg-white md:bg-slate-50 dark:bg-black flex flex-col md:items-center md:justify-center md:py-10 md:px-6">
-            <div className="w-full md:max-w-3xl lg:max-w-4xl bg-white dark:bg-neutral-950 md:rounded-[32px] md:shadow-2xl md:border md:border-slate-200/70 dark:md:border-neutral-800 overflow-hidden flex-1 md:flex-initial flex flex-col md:grid md:grid-cols-12">
+            <div className="w-full md:max-w-4xl lg:max-w-5xl bg-white dark:bg-neutral-950 md:rounded-[32px] md:shadow-2xl md:border md:border-slate-200/70 dark:md:border-neutral-800 overflow-hidden flex-1 md:flex-initial flex flex-col md:grid md:grid-cols-12">
                 {/* Branded Suqafuran Hero Header (Top banner on mobile, Left split panel on tablet/desktop) */}
                 <div className="relative md:col-span-5 bg-gradient-to-br from-[#eef7ff] via-[#e2f1ff] to-[#fff7ed] dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-950 px-5 pt-5 pb-14 md:p-8 lg:p-10 text-center md:text-left text-slate-900 dark:text-white overflow-hidden flex flex-col justify-between border-b md:border-b-0 md:border-r border-sky-100 dark:border-neutral-800">
                     <div

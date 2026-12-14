@@ -107,7 +107,7 @@ export default function OrdersPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5 pb-16 max-w-5xl mx-auto px-1 md:px-0 animate-pulse">
+      <div className="space-y-5 pb-16 max-w-[1440px] mx-auto px-1 md:px-0 animate-pulse">
         {/* Top Header Skeleton */}
         <div className="pt-1 space-y-1">
           <div className="h-8 w-28 bg-slate-200 dark:bg-neutral-800 rounded-xl" />
@@ -115,7 +115,7 @@ export default function OrdersPage() {
         </div>
 
         {/* Compact 4-Stat Strip Skeleton */}
-        <div className="grid grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="flex flex-col items-center justify-center p-2 rounded-xl space-y-1">
               <div className="h-3 w-10 bg-slate-200 dark:bg-neutral-800 rounded" />
@@ -144,7 +144,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="space-y-5 pb-16 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-5 pb-16 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Top Header ── */}
       <div className="flex items-center justify-between pt-1">
@@ -159,7 +159,7 @@ export default function OrdersPage() {
       </div>
 
       {/* ── Compact 4-Stat Strip ── */}
-      <div className="grid grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
         <button
           onClick={() => setActiveTab('All')}
           className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${

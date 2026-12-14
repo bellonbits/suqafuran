@@ -110,7 +110,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
 export default function TermsOfUsePage() {
     return (
         <div className="min-h-screen bg-white dark:bg-black">
-            <div className="max-w-3xl mx-auto px-4 py-10 sm:py-14">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
                 <div className="mb-10">
                     <h1 className="text-3xl font-black text-gray-900 dark:text-neutral-50">Terms of Use</h1>
                     <p className="mt-3 text-sm text-gray-500 dark:text-neutral-300">

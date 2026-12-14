@@ -813,20 +813,21 @@ async def create_listing(
     combined_flags = list(set((flags or []) + mod_flags))
     listing.fraud_flags = combined_flags
 
-    if tier == ModerationDecisionTier.LOW_RISK:
-        listing.status = "active"
-        listing.moderation_status = "approved"
-        listing.approval_status = "approved"
-    elif tier == ModerationDecisionTier.MEDIUM_RISK:
-        listing.status = "pending"
-        listing.moderation_status = "pending"
-        listing.approval_status = "pending"
-    else:
+    if tier == ModerationDecisionTier.HIGH_RISK:
         # HIGH_RISK: Quarantined on hold for human investigation
         listing.status = "closed"
         listing.moderation_status = "rejected"
         listing.approval_status = "rejected"
         listing.rejection_reason = summary
+    elif current_user.is_admin:
+        listing.status = "active"
+        listing.moderation_status = "approved"
+        listing.approval_status = "approved"
+    else:
+        # Hold all new seller listings under review until verified and approved
+        listing.status = "pending"
+        listing.moderation_status = "pending"
+        listing.approval_status = "pending"
 
     db.add(listing)
     db.commit()
@@ -1260,11 +1261,27 @@ def read_listing(
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
 
-    # Increment views
-    listing.views += 1
-    db.add(listing)
-    db.commit()
-    db.refresh(listing)
+    is_approved_or_sold = (
+        (listing.status == "active" and getattr(listing, "approval_status", "approved") == "approved")
+        or bool(listing.is_sold)
+        or listing.status == "sold"
+    )
+    is_owner_or_staff = bool(
+        current_user and (
+            current_user.id == listing.owner_id
+            or current_user.is_admin
+            or current_user.is_agent
+        )
+    )
+    if not is_approved_or_sold and not is_owner_or_staff:
+        raise HTTPException(status_code=404, detail="Listing not found")
+
+    # Increment views only for approved/active listings
+    if is_approved_or_sold:
+        listing.views += 1
+        db.add(listing)
+        db.commit()
+        db.refresh(listing)
 
     # Per-user view record (guests aren't tracked -- nothing to email them
     # at) so the "viewed but never messaged the seller" reminder and the

@@ -487,7 +487,7 @@ const MessagesPage: React.FC = () => {
 
     return (
         <PublicLayout>
-            <div className="md:container md:mx-auto md:px-4 md:py-6 md:max-w-5xl h-full">
+            <div className="md:max-w-[1440px] md:mx-auto md:px-6 lg:px-8 md:py-6 h-full">
                 <div
                     className="bg-white md:rounded-2xl md:shadow-sm md:border md:border-gray-200 overflow-hidden flex"
                     style={{ height: 'calc(100vh - 130px)' }}
@@ -495,7 +495,7 @@ const MessagesPage: React.FC = () => {
                     {/* ── Sidebar ── */}
                     <div className={cn(
                         'flex flex-col border-r border-gray-200 bg-white',
-                        'w-full md:w-[360px] shrink-0',
+                        'w-full md:w-[340px] lg:w-[400px] shrink-0',
                         activeConv ? 'hidden md:flex' : 'flex'
                     )}>
                         {isLoading ? (

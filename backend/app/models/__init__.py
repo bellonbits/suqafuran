@@ -73,6 +73,13 @@ from app.models.analytics_access import (
     AnalyticsTeamMember,
     AnalyticsAccessAudit,
 )
+from app.models.attribution import (
+    LeadRecord,
+    SaleAttribution,
+    AttributionAuditLog,
+    AttributionAnomalyFlag,
+    FollowUpPreference,
+)
 
 __all__ = [
     "User",

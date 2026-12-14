@@ -11,6 +11,10 @@ import {
 import { useAuthStore } from '@/store/useAuth';
 import api from '@/services/api';
 import { dealsService, type ChatBuyer } from '@/services/deals';
+import {
+  SellerAttributionInsightsCard,
+  SellerSaleReportModal,
+} from '@/components/seller/SellerAttributionPanel';
 
 type TabType = 'All' | 'Published' | 'Pending' | 'Sold';
 
@@ -31,6 +35,7 @@ export default function ProductsPage() {
   const [selectedBuyerId, setSelectedBuyerId] = useState<number | 'other' | null>(null);
   const [submittingSold, setSubmittingSold] = useState(false);
   const [soldError, setSoldError] = useState('');
+  const [showAttributionModal, setShowAttributionModal] = useState(false);
 
   useEffect(() => {
     loadProducts();
@@ -143,7 +148,7 @@ export default function ProductsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5 pb-16 max-w-5xl mx-auto px-1 md:px-0 animate-pulse">
+      <div className="space-y-5 pb-16 max-w-[1440px] mx-auto px-1 md:px-0 animate-pulse">
         {/* Top Header Skeleton */}
         <div className="flex items-center justify-between pt-1">
           <div className="space-y-1">
@@ -154,7 +159,7 @@ export default function ProductsPage() {
         </div>
 
         {/* Compact 4-Stat Strip Skeleton */}
-        <div className="grid grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="flex flex-col items-center justify-center p-2 rounded-xl space-y-1">
               <div className="h-3 w-12 bg-slate-200 dark:bg-neutral-800 rounded" />
@@ -181,7 +186,7 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="space-y-5 pb-16 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-5 pb-16 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Top Header matching Demo Screen 2 ── */}
       <div className="flex items-center justify-between pt-1">
@@ -213,8 +218,11 @@ export default function ProductsPage() {
         </div>
       </div>
 
+      {/* ── Seller Attribution & Performance Insights ── */}
+      <SellerAttributionInsightsCard onOpenReportModal={() => setShowAttributionModal(true)} />
+
       {/* ── Compact 4-Stat Strip (Clean, modern horizontal row) ── */}
-      <div className="grid grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4 bg-slate-50/80 dark:bg-neutral-900/60 p-2.5 md:p-3 rounded-2xl border border-slate-100 dark:border-neutral-800/80">
         <button
           onClick={() => setActiveTab('All')}
           className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${
@@ -611,6 +619,14 @@ export default function ProductsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {showAttributionModal && (
+        <SellerSaleReportModal
+          products={products}
+          onClose={() => setShowAttributionModal(false)}
+          onSuccess={() => { void loadProducts(); }}
+        />
       )}
 
     </div>

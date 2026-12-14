@@ -9,11 +9,42 @@ const DownloadPage: React.FC = () => {
 
     return (
         <div
-            className="min-h-screen flex flex-col items-center justify-center px-4 py-12"
+            className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 py-12"
             style={{ background: 'linear-gradient(145deg, #f0f4ff 0%, #e8f5e9 100%)' }}
         >
-            {/* Card */}
-            <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden">
+            <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+                {/* Desktop Left Column: Value Proposition & Stats */}
+                <div className="hidden lg:flex flex-col space-y-8">
+                    <div className="inline-flex items-center gap-3 w-fit px-4 py-2 rounded-full bg-white/80 backdrop-blur-sm border border-primary-100 shadow-sm">
+                        <img src="/icon1.png" alt="Suqafuran" className="w-6 h-6 object-contain rounded-md" />
+                        <span className="text-xs font-black uppercase tracking-wider text-primary-700">Suqafuran Mobile App</span>
+                    </div>
+                    <div className="space-y-4">
+                        <h2 className="text-4xl xl:text-5xl font-black text-gray-900 leading-tight tracking-tight">
+                            Shop, Sell &amp; Chat Anywhere with Suqafuran
+                        </h2>
+                        <p className="text-base text-gray-600 leading-relaxed max-w-lg">
+                            {t('download.heroSubtitle')}. Get instant price-drop alerts, chat directly with verified local sellers, and manage your orders on the go.
+                        </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-4">
+                        {[
+                            { icon: Users, label: t('download.activeUsers'), value: '50k+' },
+                            { icon: ShoppingBag, label: t('download.listings'), value: '100k+' },
+                            { icon: Zap, label: t('download.dailyDeals'), value: '5k+' },
+                        ].map(({ icon: Icon, label, value }) => (
+                            <div key={label} className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 shadow-sm border border-white">
+                                <Icon className="w-6 h-6 mb-2" style={{ color: 'var(--color-primary-500, #2e7d32)' }} />
+                                <p className="text-2xl font-black text-gray-900">{value}</p>
+                                <p className="text-[11px] text-gray-500 font-semibold uppercase tracking-wider mt-0.5">{label}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Right Column: Download Card */}
+                <div className="flex flex-col items-center w-full">
+                    <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden">
 
                 {/* Header */}
                 <div
@@ -110,8 +141,8 @@ const DownloadPage: React.FC = () => {
                 </div>
             </div>
 
-            {/* Mini stats */}
-            <div className="mt-8 grid grid-cols-3 gap-4 w-full max-w-sm">
+            {/* Mini stats (mobile/tablet) */}
+            <div className="mt-8 grid lg:hidden grid-cols-3 gap-4 w-full max-w-md">
                 {[
                     { icon: Users, label: t('download.activeUsers'), value: '50k+' },
                     { icon: ShoppingBag, label: t('download.listings'), value: '100k+' },
@@ -123,6 +154,8 @@ const DownloadPage: React.FC = () => {
                         <p className="text-[9px] text-gray-400 font-semibold uppercase tracking-wider mt-0.5">{label}</p>
                     </div>
                 ))}
+            </div>
+                </div>
             </div>
         </div>
     );

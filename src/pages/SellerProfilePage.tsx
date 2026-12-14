@@ -100,7 +100,7 @@ const SellerProfilePage: React.FC = () => {
         <PublicLayout>
             {/* Header / Breadcrumb */}
             <div className="bg-white border-b border-gray-100">
-                <div className="container mx-auto px-4 py-4">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
                     <Link to="/" className="flex items-center text-sm text-gray-600 hover:text-primary-600 w-fit">
                         <ChevronLeft className="h-4 w-4 mr-1" />
                         {t('sellerProfile.backToSearch', 'Back to Search')}
@@ -108,7 +108,7 @@ const SellerProfilePage: React.FC = () => {
                 </div>
             </div>
 
-            <div className="container mx-auto px-4 py-8">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 <div className="grid lg:grid-cols-4 gap-8">
                     {/* Seller Profile Sidebar */}
                     <div className="lg:col-span-1">
@@ -235,7 +235,7 @@ const SellerProfilePage: React.FC = () => {
                         </div>
 
                         {listings && listings.length > 0 ? (
-                            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                                 {listings.map((ad, idx) => (
                                     <ProductCard
                                         key={ad.id}

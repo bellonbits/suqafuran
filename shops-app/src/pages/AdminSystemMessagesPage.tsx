@@ -299,7 +299,7 @@ export default function SystemMessagesPage() {
       title="Push Notifications & Messages"
       badge="Admin Center"
     >
-      <div className="space-y-8 max-w-6xl mx-auto">
+      <div className="space-y-8 max-w-[1600px] mx-auto">
         
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-neutral-800 pb-6">
@@ -667,7 +667,7 @@ export default function SystemMessagesPage() {
                 <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                   Category
                 </label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {['general', 'promotional', 'announcement', 'support'].map((t) => (
                     <button
                       key={t}

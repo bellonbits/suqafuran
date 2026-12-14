@@ -408,7 +408,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                     </div>
                 </header>
 
-                <div className="p-4 md:p-8 w-full max-w-7xl mx-auto overflow-x-hidden">
+                <div className="p-4 md:p-6 lg:p-8 w-full max-w-[1440px] mx-auto overflow-x-hidden">
                     {children || <Outlet />}
                 </div>
             </main>

@@ -120,7 +120,7 @@ const ProgrammaticSEOPage: React.FC = () => {
                 {/* Visual Glassmorphic Grid */}
                 <div className="absolute inset-0 bg-[linear-gradient(to_right,#0284c7_1px,transparent_1px),linear-gradient(to_bottom,#0284c7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-[0.08]" />
                 
-                <div className="max-w-6xl mx-auto px-4 relative z-10">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     {/* Back Navigation */}
                     <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-sky-200 hover:text-white mb-6 font-extrabold transition-colors">
                         <ArrowLeft size={14} /> Back to Marketplace
@@ -165,7 +165,7 @@ const ProgrammaticSEOPage: React.FC = () => {
             </div>
 
             {/* Main Content Grid */}
-            <div className="max-w-6xl mx-auto px-4 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left: SEO Description & Matching Listings Grid */}
                 <div className="lg:col-span-2 space-y-8">
                     {/* SEO-Rich Editorial Paragraph */}

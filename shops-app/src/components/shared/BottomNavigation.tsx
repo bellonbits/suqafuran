@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Heart, PlusCircle, MessageCircle, User, Store } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuth';
+import { canUserSell } from '../../lib/sellerAccess';
 import api from '../../services/api';
 
 const baseNavItems = [
@@ -21,14 +22,23 @@ export const BottomNavigation: React.FC = () => {
   const [navItems, setNavItems] = useState(baseNavItems);
   const [isVerifiedSeller, setIsVerifiedSeller] = useState(false);
 
-  // Fetch seller status when user is authenticated
+  // Fetch seller/verification status when user is authenticated
   useEffect(() => {
     if (isAuthenticated && user) {
+      if (canUserSell(user)) {
+        setIsVerifiedSeller(true);
+        return;
+      }
       const fetchSellerStatus = async () => {
         try {
-          const response = await api.get(`/sellers/${user.id}/is-seller`);
-          setIsVerifiedSeller(response.data?.is_seller === true);
-        } catch (error) {
+          const [sellerRes, meRes] = await Promise.allSettled([
+            api.get(`/sellers/${user.id}/is-seller`),
+            api.get('/users/me'),
+          ]);
+          const sellerOk = sellerRes.status === 'fulfilled' && sellerRes.value.data?.is_seller === true;
+          const meUser = meRes.status === 'fulfilled' ? meRes.value.data : null;
+          setIsVerifiedSeller(meUser ? canUserSell(meUser) : (canUserSell(user) || sellerOk));
+        } catch {
           setIsVerifiedSeller(false);
         }
       };
@@ -36,7 +46,7 @@ export const BottomNavigation: React.FC = () => {
     } else {
       setIsVerifiedSeller(false);
     }
-  }, [isAuthenticated, user?.id]);
+  }, [isAuthenticated, user]);
 
   // Update nav items when seller status changes
   useEffect(() => {

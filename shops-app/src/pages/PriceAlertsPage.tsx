@@ -51,7 +51,7 @@ export default function PriceAlertsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4">
-      <div className="max-w-4xl mx-auto">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
         <h1 className="text-3xl font-bold mb-8 text-gray-900 dark:text-white">Price Alerts</h1>
 
         {alerts.length === 0 ? (
@@ -59,7 +59,7 @@ export default function PriceAlertsPage() {
             You're not watching any listings yet
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {alerts.map((alert) => (
               <div
                 key={alert.id}

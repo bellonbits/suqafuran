@@ -30,7 +30,7 @@ const FavoritesPage: React.FC = () => {
     });
 
     return (
-        <div className="max-w-6xl mx-auto">
+        <div className="w-full">
             <div className="mb-8">
                 <h1 className="text-2xl font-bold text-gray-900">{t('favorites.title')}</h1>
                 <p className="text-sm text-gray-500 mt-1">{t('favorites.subtitle')}</p>
@@ -51,7 +51,7 @@ const FavoritesPage: React.FC = () => {
                         </Link>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                         {favorites?.map((ad: Listing) => (
                             <div key={ad.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden group hover:shadow-xl hover:border-primary-100 transition-all duration-300">
                                 <div className="relative aspect-video overflow-hidden">

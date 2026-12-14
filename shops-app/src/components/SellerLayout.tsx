@@ -12,6 +12,7 @@ import {
   Command, HelpCircle, ExternalLink, Sparkles
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuth';
+import { canUserSell } from '@/lib/sellerAccess';
 import { AuthModal } from '@/components/shared/AuthModal';
 
 interface NavGroupItem {
@@ -55,6 +56,10 @@ export const SellerLayout: React.FC<{ children: React.ReactNode }> = ({ children
 
   if (!user && !isAuthenticated && !token) {
     return <Navigate to="/login" state={{ from: { pathname } }} replace />;
+  }
+
+  if (user && !canUserSell(user)) {
+    return <Navigate to="/sell" replace />;
   }
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

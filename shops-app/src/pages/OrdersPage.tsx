@@ -120,7 +120,7 @@ export default function OrdersPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-black py-6 sm:py-10">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
 
         {/* Top Page Header */}
         <div className="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">

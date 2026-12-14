@@ -131,7 +131,7 @@ const PublicLayout: React.FC<LayoutProps> = ({ children }) => {
             {/* ── DESKTOP HEADER ── */}
             <header className="hidden md:block sticky top-0 z-50">
                 <div className="bg-primary-500 border-b border-primary-600/10 shadow-sm">
-                    <div className="max-w-7xl mx-auto px-6 h-16 flex items-center gap-4">
+                    <div className="max-w-[1440px] mx-auto px-6 lg:px-8 h-16 flex items-center gap-4">
                         <Link to="/" className="shrink-0 mr-2">
                             <Logo size="md" />
                         </Link>
@@ -293,7 +293,7 @@ const PublicLayout: React.FC<LayoutProps> = ({ children }) => {
 
             {/* Desktop Footer */}
             <footer className="hidden md:block bg-primary-500 text-black py-12">
-                <div className="container mx-auto px-4">
+                <div className="max-w-[1440px] mx-auto px-6 lg:px-8">
                     <div className="grid grid-cols-4 gap-8">
                         <div>
                             <h3 className="font-extrabold mb-4 uppercase tracking-wider text-sm">{t('footer.about')}</h3>

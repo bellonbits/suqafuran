@@ -7,8 +7,24 @@
 html, body, #root {
   padding-top: 0 !important;
   overflow-x: hidden;
+  max-width: 100vw;
   position: relative;
   width: 100%;
+}
+
+@layer base {
+  img, video {
+    max-width: 100%;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-primary-600, #1ca6ff);
+    outline-offset: 2px;
+  }
 }
 
 .safe-top {

@@ -90,7 +90,7 @@ export default function HelpCenterPage() {
 
     return (
         <div className="min-h-screen bg-white dark:bg-black">
-            <div className="max-w-3xl mx-auto px-4 py-10 sm:py-14">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
                 <div className="text-center mb-10">
                     <h1 className="text-3xl font-black text-gray-900 dark:text-neutral-50">Help Center</h1>
                     <p className="mt-3 text-sm text-gray-500 dark:text-neutral-300">
@@ -98,7 +98,7 @@ export default function HelpCenterPage() {
                     </p>
                 </div>
 
-                <div className="space-y-8">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
                     {SECTIONS.map((section) => {
                         const Icon = section.icon;
                         return (

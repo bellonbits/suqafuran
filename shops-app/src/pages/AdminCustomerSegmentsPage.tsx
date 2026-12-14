@@ -134,7 +134,7 @@ export default function CustomerSegmentsPage() {
 
   return (
     <DashboardLayout title="Customer Segments" navItems={navItems} userRole="admin">
-      <div className="container mx-auto py-8 px-4 max-w-6xl space-y-8">
+      <div className="w-full mx-auto py-6 px-4 sm:px-6 max-w-[1600px] space-y-8">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>

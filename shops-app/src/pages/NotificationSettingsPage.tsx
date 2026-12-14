@@ -78,7 +78,7 @@ export default function NotificationSettingsPage() {
 
     return (
         <div className="min-h-screen bg-white dark:bg-black pt-20 pb-32">
-            <div className="max-w-2xl mx-auto px-4 sm:px-6">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <Link href="/account" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white mb-6">
                     <ArrowLeft className="w-4 h-4" /> Back to Account
                 </Link>
@@ -99,7 +99,7 @@ export default function NotificationSettingsPage() {
                     </div>
                 )}
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {TOGGLES.map(({ key, icon: Icon, title, description }) => (
                         <div
                             key={key}

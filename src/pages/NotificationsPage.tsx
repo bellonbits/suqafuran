@@ -71,7 +71,7 @@ const NotificationsPage: React.FC = () => {
     };
 
     return (
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-6xl mx-auto">
             <div className="flex items-center justify-between mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">{t('notifications.title')}</h1>

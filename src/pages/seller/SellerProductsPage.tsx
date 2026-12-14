@@ -128,7 +128,7 @@ export const SellerProductsPage: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
+    <div className="w-full space-y-6">
       {/* ── Top Header & Actions ───────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -227,7 +227,7 @@ export const SellerProductsPage: React.FC = () => {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredListings.map((item: any) => {
             const thumb = (item.images && item.images[0]) || item.primary_image;
 

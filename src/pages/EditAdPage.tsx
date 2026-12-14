@@ -301,7 +301,7 @@ const EditAdPage: React.FC = () => {
 
     if (showCategoryPicker) {
         return (
-            <div className="max-w-2xl mx-auto pb-40">
+            <div className="max-w-4xl mx-auto pb-40">
                 <div className="flex items-center justify-between p-4 bg-white border-b border-gray-200">
                     <button onClick={() => setShowCategoryPicker(false)} className="flex items-center gap-1 font-bold text-primary-500"><ChevronLeft size={18} /> Back</button>
                     <span className="font-bold">Select Category</span>
@@ -332,7 +332,7 @@ const EditAdPage: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-[#f4f6f8] pb-12 pt-4 px-3 w-full">
-            <div className="bg-white rounded-md shadow-sm p-4 mb-4 max-w-2xl mx-auto flex flex-col items-center border-b border-gray-200">
+            <div className="bg-white rounded-md shadow-sm p-4 mb-4 max-w-4xl mx-auto flex flex-col items-center border-b border-gray-200">
                 <div className="w-full flex items-center justify-between mb-2">
                     {step === 2 ? <button onClick={() => setStep(1)} className="text-primary-500 font-bold flex items-center text-[13px]"><ChevronLeft size={16} /> Back</button> : <div className="w-16" />}
                     <span className="font-bold text-gray-900">Edit ad</span>
@@ -351,7 +351,7 @@ const EditAdPage: React.FC = () => {
                 </div>
             </div>
 
-            <form onSubmit={step === 1 ? e => e.preventDefault() : handleSubmit} className="max-w-2xl mx-auto">
+            <form onSubmit={step === 1 ? e => e.preventDefault() : handleSubmit} className="max-w-4xl mx-auto">
                 {step === 1 && (
                     <div className="bg-white rounded-md shadow-sm border border-gray-200 p-5 mb-5 space-y-6">
                         <div>
@@ -398,7 +398,7 @@ const EditAdPage: React.FC = () => {
                                 <p className="text-[13px] font-bold text-gray-900">Photos*</p>
                                 {uploadingImages && <span className="flex items-center gap-1 text-[11px] text-primary-500"><Loader2 size={12} className="animate-spin" />Uploading…</span>}
                             </div>
-                            <div className="grid grid-cols-4 gap-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                 <button type="button" onClick={() => fileInputRef.current?.click()} className="aspect-square border-2 border-dashed border-gray-200 rounded-lg flex flex-col items-center justify-center hover:bg-primary-50 hover:border-primary-300 transition-all">
                                     <Plus className="text-gray-400" />
                                     <span className="text-[10px] text-gray-400">Add Photo</span>

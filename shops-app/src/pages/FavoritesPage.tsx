@@ -29,7 +29,7 @@ export default function FavoritesPage() {
 
     if (isHydrated && !isAuthenticated) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
+            <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
                 <Heart className="h-10 w-10 text-gray-300 mx-auto" />
                 <p className="font-bold text-gray-500">Sign in to see your saved listings.</p>
                 <button onClick={() => openAuthModal('signin')} className="text-primary font-black hover:underline cursor-pointer">Sign In</button>
@@ -38,7 +38,7 @@ export default function FavoritesPage() {
     }
 
     return (
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8 space-y-6">
             <h1 className="text-2xl font-black text-gray-900 dark:text-neutral-50 font-poppins">My Favorites</h1>
 
             {loading ? (

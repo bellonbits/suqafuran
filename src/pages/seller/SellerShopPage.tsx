@@ -81,7 +81,7 @@ export const SellerShopPage: React.FC = () => {
   const bannerUrl = form.shop_page_banner ? getImageUrl(form.shop_page_banner) : null;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
+    <div className="w-full space-y-6">
       {/* ── Optional Shop Notice Banner ────────────────────────────── */}
       <div className="p-4 sm:p-5 bg-sky-50 rounded-3xl border border-sky-100 flex items-start gap-3.5">
         <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center flex-shrink-0 mt-0.5">

@@ -199,7 +199,23 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
       {/* ── Main Content Area ──────────────────────────────────────── */}
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full content-bottom-safe">
+        {actions && (
+          <header className="hidden md:flex items-center justify-between px-6 lg:px-8 py-3.5 bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+              <span>{brandTitle}</span>
+              {brandSubtitle && (
+                <>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+                  <span className="text-slate-800">{brandSubtitle}</span>
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              {actions}
+            </div>
+          </header>
+        )}
+        <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto w-full content-bottom-safe">
           {children}
         </div>
       </main>

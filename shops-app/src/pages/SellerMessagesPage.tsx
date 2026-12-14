@@ -278,7 +278,7 @@ export default function MessagesPage() {
   }
 
   return (
-    <div className="space-y-4 pb-16 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-4 pb-16 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Top Header ── */}
       <div className="flex items-center justify-between pt-1">

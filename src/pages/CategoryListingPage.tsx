@@ -149,7 +149,7 @@ const CategoryListingPage: React.FC = () => {
 
     return (
         <PublicLayout>
-            <div className="p-6 space-y-6">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
                 {/* Breadcrumbs & Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -166,7 +166,7 @@ const CategoryListingPage: React.FC = () => {
                         </h1>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" className="md:hidden" onClick={onToggleFilters}>
+                        <Button variant="outline" size="sm" className="lg:hidden" onClick={onToggleFilters}>
                             <Filter className="h-4 w-4 mr-2" />
                             {t('category.filters')}
                         </Button>
@@ -272,13 +272,13 @@ const CategoryListingPage: React.FC = () => {
                         )}
 
                         {isLoading ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                                 {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
                                     <SkeletonCard key={i} />
                                 ))}
                             </div>
                         ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                                 {listings?.length === 0 ? (
                                     <div className="col-span-full py-20 text-center">
                                         <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">

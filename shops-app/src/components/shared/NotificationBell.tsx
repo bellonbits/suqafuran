@@ -245,17 +245,17 @@ export function NotificationBell() {
             {/* Modal / Card Over Header */}
             {isOpen && (
                 <>
-                    {/* Backdrop strictly on top of header (z-[999998]) */}
+                    {/* Backdrop covering header and hero */}
                     <div
-                        className="fixed inset-0 z-[999998] transition-opacity bg-slate-900/40 backdrop-blur-xs"
+                        className="fixed inset-0 z-[999998] transition-opacity bg-slate-900/40 backdrop-blur-xs sm:bg-transparent sm:backdrop-blur-none"
                         onClick={() => setIsOpen(false)}
                     />
 
-                    {/* Notification Card Container strictly on top (z-[999999]) */}
+                    {/* Notification Card Container */}
                     <div
-                        className="fixed inset-x-3 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2.5 w-[calc(100vw-1.5rem)] sm:w-[450px] max-w-[460px] bg-white dark:bg-[#111827] rounded-2xl border border-gray-100 dark:border-neutral-800 z-[999999] max-h-[82vh] sm:max-h-[560px] overflow-hidden flex flex-col shadow-[0_25px_60px_-15px_rgba(0,0,0,0.25)] dark:shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] animate-in fade-in zoom-in-95 duration-200"
+                        className="fixed inset-x-2 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-1.5 w-[calc(100vw-1rem)] sm:w-[440px] sm:max-w-[440px] bg-white dark:bg-[#111827] rounded-2xl border border-gray-200/80 dark:border-neutral-800 z-[999999] max-h-[85vh] sm:max-h-[560px] overflow-hidden flex flex-col shadow-[0_20px_50px_-12px_rgba(0,0,0,0.25)] dark:shadow-[0_20px_50px_-12px_rgba(0,0,0,0.7)] animate-in fade-in zoom-in-95 duration-150"
                         style={{
-                            top: typeof window !== 'undefined' && window.innerWidth < 640 ? 'calc(env(safe-area-inset-top, 0px) + 60px)' : undefined,
+                            top: typeof window !== 'undefined' && window.innerWidth < 640 ? 'calc(env(safe-area-inset-top, 0px) + 8px)' : undefined,
                         }}
                     >
                         {/* 1. Header (Notification title + close button) */}

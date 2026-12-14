@@ -146,7 +146,7 @@ const ShopProfile: React.FC = () => {
                 </div>
 
                 {/* Profile Header Block */}
-                <div className="container mx-auto px-4 -mt-16 md:-mt-24 relative z-10 pb-8">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 -mt-16 md:-mt-24 relative z-10 pb-8">
                     <div className="bg-white border border-sky-100 rounded-3xl p-6 md:p-8 shadow-md">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                             
@@ -296,7 +296,7 @@ const ShopProfile: React.FC = () => {
                 </div>
 
                 {/* Tab content panel */}
-                <div className="container mx-auto px-4 py-8">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
                     {activeTab === 'products' && (
                         <div>
                             {/* Products Header */}
@@ -312,7 +312,7 @@ const ShopProfile: React.FC = () => {
 
                             {/* Listings Grid (primary — from owner's ads) */}
                             {listings.length > 0 && (
-                                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
+                                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-8">
                                     {listings.map((listing: any) => {
                                         const thumb = listing.images?.[0];
                                         return (
@@ -389,7 +389,7 @@ const ShopProfile: React.FC = () => {
                                             <div className="h-px flex-1 bg-slate-100" />
                                         </div>
                                     )}
-                                    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                                         {products.map((product) => {
                                             const discountPercent = product.discount_price 
                                                 ? Math.round(((product.price - product.discount_price) / product.price) * 100)
@@ -496,7 +496,7 @@ const ShopProfile: React.FC = () => {
                     )}
 
                     {activeTab === 'reviews' && (
-                        <div className="max-w-3xl mx-auto">
+                        <div className="max-w-5xl mx-auto">
                             {/* Reviews Header */}
                             <div className="bg-white rounded-3xl p-6 md:p-8 border border-sky-100 shadow-sm mb-6">
                                 <h2 className="text-xl font-bold text-slate-900 mb-6 flex items-center gap-2">
@@ -567,7 +567,7 @@ const ShopProfile: React.FC = () => {
                     )}
 
                     {activeTab === 'about' && (
-                        <div className="max-w-3xl mx-auto bg-white rounded-3xl p-6 md:p-8 border border-sky-100 shadow-sm">
+                        <div className="max-w-5xl mx-auto bg-white rounded-3xl p-6 md:p-8 border border-sky-100 shadow-sm">
                             <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-2">
                                 <Sparkles className="w-5 h-5" style={{ color: brandColor }} />
                                 About {business.name}
@@ -596,7 +596,7 @@ const ShopProfile: React.FC = () => {
                     )}
 
                     {activeTab === 'contact' && (
-                        <div className="max-w-2xl mx-auto bg-white rounded-3xl p-6 md:p-8 border border-sky-100 shadow-sm">
+                        <div className="max-w-4xl mx-auto bg-white rounded-3xl p-6 md:p-8 border border-sky-100 shadow-sm">
                             <h2 className="text-xl font-bold text-slate-900 mb-6 flex items-center gap-2">
                                 Contact Information
                             </h2>

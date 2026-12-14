@@ -159,7 +159,7 @@ export default function SellerDashboard() {
 
   if (loading) {
     return (
-      <div className="space-y-6 pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
+      <div className="space-y-6 pb-16 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
         <div className="flex items-center justify-between pt-2">
           <div className="h-8 w-44 bg-slate-200 dark:bg-slate-800 rounded-xl" />
           <div className="h-8 w-32 bg-slate-200 dark:bg-slate-800 rounded-xl" />
@@ -175,7 +175,7 @@ export default function SellerDashboard() {
   }
 
   return (
-    <div className="space-y-6 pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="space-y-6 pb-16 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
       {/* ── Header Toolbar (Calm, pill controls, live status) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
         <div>

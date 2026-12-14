@@ -10,6 +10,7 @@ import { authService } from '@/services/authService';
 import { Mail, Phone, MapPin, Shield, Calendar, LogOut, Loader2, AlertCircle, Copy, Check, Camera, ExternalLink, Edit2, X, Save, Bell, ShieldCheck, Fingerprint } from 'lucide-react';
 import api, { resolveMediaUrl } from '@/services/api';
 import { VerificationSection } from '@/components/features/VerificationSection';
+import { BuyerFollowUpsPanel } from '@/components/features/BuyerFollowUpsPanel';
 import { cameraService } from '@/services/camera';
 import { compressImage, validateImage } from '@/services/imageService';
 import { useBiometric } from '@/hooks/useBiometric';
@@ -231,7 +232,7 @@ function AccountPageContent() {
 
   if (isHydrated && !isAuthenticated) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
+      <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 lg:px-8 text-center space-y-4">
         <p className="font-bold text-gray-500">Sign in to view your account.</p>
         <button
           onClick={() => openAuthModal('signin')}
@@ -274,7 +275,7 @@ function AccountPageContent() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-black pt-20 pb-32">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Header Section with Avatar + Info */}
         <div className="flex flex-col md:flex-row gap-6 md:gap-10 mb-8 items-start md:items-start">
@@ -539,6 +540,9 @@ function AccountPageContent() {
               </div>
             </div>
           </div>
+
+          {/* Purchase Follow-ups & Privacy */}
+          <BuyerFollowUpsPanel />
 
           {/* Security Information */}
           <div>

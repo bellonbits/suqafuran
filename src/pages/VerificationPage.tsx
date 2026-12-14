@@ -157,7 +157,7 @@ const VerificationPage: React.FC = () => {
     }
 
     return (
-        <div className="max-w-3xl mx-auto pb-12">
+        <div className="max-w-5xl mx-auto pb-12">
             <div className="mb-8">
                 <h1 className="text-2xl font-bold text-gray-900 mb-1">{t('verify.title')}</h1>
                 <p className="text-gray-500">{t('verify.subtitle')}</p>

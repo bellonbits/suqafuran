@@ -475,7 +475,7 @@ Please confirm availability so we can arrange payment and handover. Thanks!`;
     <div className="min-h-screen bg-gray-50 dark:bg-black">
       {/* Header */}
       <div className="sticky top-0 z-40 bg-white dark:bg-neutral-950 border-b border-gray-200 dark:border-neutral-800">
-        <div className="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button onClick={() => router.back()} className="p-2 hover:bg-gray-100 dark:hover:bg-neutral-900 rounded-lg">
               <ChevronLeft className="w-6 h-6" />
@@ -497,7 +497,7 @@ Please confirm availability so we can arrange payment and handover. Thanks!`;
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 py-6 md:py-8">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
         {/* Step 1: Buyer Info & Location */}
         {!receiptGenerated && (
           <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">

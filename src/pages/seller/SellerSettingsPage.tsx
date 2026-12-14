@@ -83,7 +83,7 @@ export const SellerSettingsPage: React.FC = () => {
   const isPhoneVerified = !!(user?.phone && user.phone.length >= 8);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
+    <div className="w-full max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900">My Account</h1>
         <p className="text-sm text-slate-500">

@@ -137,7 +137,7 @@ const AdminCategoriesPage: React.FC = () => {
     if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-primary-600" /></div>;
 
     return (
-        <div className="max-w-6xl mx-auto space-y-8 pb-20">
+        <div className="w-full space-y-8 pb-20">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900">{t('admin.platformCategories')}</h1>

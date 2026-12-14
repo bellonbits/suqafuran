@@ -547,7 +547,7 @@ export default function ShopDetailPage() {
         <div className="min-h-screen bg-white dark:bg-black">
             {/* STICKY HEADER / BREADCRUMBS */}
             <div className="sticky top-0 z-40 bg-white dark:bg-black border-b border-gray-100 dark:border-neutral-800">
-                <div className="max-w-7xl mx-auto px-4 lg:px-6 py-3.5 flex items-center justify-between">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-semibold">
                         <button onClick={() => navigate('/')} className="text-gray-500 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white transition-colors">
                             {city}
@@ -591,7 +591,7 @@ export default function ShopDetailPage() {
             </div>
 
             {/* HERO BANNER & INFO (Glovo Style) */}
-            <div className="max-w-7xl mx-auto px-4 lg:px-6 py-4">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
                 {/* BANNER WITH SHOP LOGO OVERLAY */}
                 <div className="relative bg-gray-200 dark:bg-neutral-900 h-32 md:h-44 rounded-xl overflow-hidden mb-6 shadow-md border border-gray-100 dark:border-neutral-800">
                     {bannerImage && (
@@ -775,7 +775,7 @@ export default function ShopDetailPage() {
             </div>
 
             {/* THREE-COLUMN GRID CONTENT */}
-            <div className="max-w-7xl mx-auto px-4 lg:px-6 pb-24 mt-6">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pb-24 mt-6">
                 {loading ? (
                     <div className="text-center py-20">
                         <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
@@ -1116,7 +1116,7 @@ export default function ShopDetailPage() {
                                     {/* Horizontal Carousel */}
                                     <div
                                         ref={(el) => { if (el) scrollRefs.current[category.id] = el; }}
-                                        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pb-2"
+                                        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-2"
                                     >
                                         {(() => {
                                             const filtered = category.products.filter((product) => {
@@ -1315,7 +1315,7 @@ export default function ShopDetailPage() {
 
             {/* REVIEWS SECTION */}
             {shopId && (
-                <div className="max-w-7xl mx-auto px-4 lg:px-6 pb-12 mt-12">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pb-12 mt-12">
                     <h2 className="text-2xl font-black text-gray-900 dark:text-white mb-6">Customer Reviews</h2>
 
                     <div className="grid grid-cols-12 gap-8">

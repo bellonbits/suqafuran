@@ -40,6 +40,8 @@ import { SplashScreen } from './components/SplashScreen';
 import { pushNotificationService } from './services/pushNotificationService';
 import { useAuthStore } from './store/useAuthStore';
 import { trackPageView } from './services/visitorAnalytics';
+import { useDeepLinks } from './hooks/useDeepLinks';
+import { usePushNotifications } from './hooks/usePushNotifications';
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -60,6 +62,16 @@ function PushSetup() {
       pushNotificationService.clearToken();
     }
   }, [token]);
+  return null;
+}
+
+function DeepLinkHandler() {
+  useDeepLinks();
+  return null;
+}
+
+function PushToastHandler() {
+  usePushNotifications();
   return null;
 }
 
@@ -358,6 +370,8 @@ const App: React.FC = () => {
         <Toaster position="top-center" reverseOrder={false} />
         <ScrollToTop />
         <PushSetup />
+        <DeepLinkHandler />
+        <PushToastHandler />
         <CookieBanner />
         <NotificationPoller />
         <AppErrorBoundary>

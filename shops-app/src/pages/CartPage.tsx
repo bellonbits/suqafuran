@@ -312,7 +312,7 @@ Please confirm availability so we can arrange delivery and payment. Thank you!`;
 
   return (
     <div className="min-h-[calc(100vh-8rem)] bg-slate-50/60 dark:bg-black py-6 sm:py-10">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Navigation & Header */}
         <div className="flex items-center justify-between pb-5 border-b border-gray-200/80 dark:border-neutral-800 gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">

@@ -17,7 +17,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { SfIconChevronLeft, SfIconChevronRight } from '@storefront-ui/react';
 import { clsx } from 'clsx';
 import { advertisingService, HomepageBanner } from '@/services/advertising';
@@ -246,22 +246,77 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
   const slides = buildCampaignSlides(categories, customBanners);
   const reduceMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState<1 | -1>(1);
+  const [prevIndex, setPrevIndex] = useState<number | null>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [pageHidden, setPageHidden] = useState(false);
   const regionRef = useRef<HTMLDivElement>(null);
+  const loadedSrcsRef = useRef<Set<string>>(new Set());
+  const pendingNavIdRef = useRef(0);
+  const touchStartXRef = useRef<number | null>(null);
 
   const count = slides.length;
   const paused = hovered || focused || pageHidden || !!reduceMotion;
 
-  const go = useCallback((next: number, dir: 1 | -1) => {
+  const getTargetSrc = useCallback((slide?: Slide): string | undefined => {
+    if (!slide) return undefined;
+    const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 640;
+    return isSmallScreen ? (slide.mobileImage || slide.image) : slide.image;
+  }, []);
+
+  const preloadSlideImage = useCallback((slide?: Slide): Promise<boolean> => {
+    const src = getTargetSrc(slide);
+    if (!src) return Promise.resolve(true);
+    if (loadedSrcsRef.current.has(src)) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        loadedSrcsRef.current.add(src);
+        resolve(true);
+      };
+      img.onerror = () => {
+        // Try raw fallback URL if optimized URL failed
+        const fallback = slide?.banner?.image_url;
+        if (fallback && fallback !== src) {
+          const fbImg = new Image();
+          fbImg.onload = () => {
+            loadedSrcsRef.current.add(fallback);
+            resolve(true);
+          };
+          fbImg.onerror = () => resolve(false);
+          fbImg.src = fallback;
+        } else {
+          resolve(false);
+        }
+      };
+      img.src = src;
+      if (img.complete && img.naturalWidth > 0) {
+        loadedSrcsRef.current.add(src);
+        resolve(true);
+      }
+    });
+  }, [getTargetSrc]);
+
+  const go = useCallback(async (nextTarget: number) => {
     if (count === 0) return;
-    setDirection(dir);
-    setIndex(((next % count) + count) % count);
-  }, [count]);
-  const next = useCallback(() => go(index + 1, 1), [go, index]);
-  const prev = useCallback(() => go(index - 1, -1), [go, index]);
+    const targetIdx = ((nextTarget % count) + count) % count;
+    const currentIdx = index % count;
+    if (targetIdx === currentIdx) return;
+
+    const navId = ++pendingNavIdRef.current;
+    const targetSlide = slides[targetIdx];
+    const ready = await preloadSlideImage(targetSlide);
+
+    // Ignore stale navigation or failed image load (keep current banner visible)
+    if (navId !== pendingNavIdRef.current || !ready) return;
+
+    setPrevIndex(currentIdx);
+    setIndex(targetIdx);
+  }, [count, index, slides, preloadSlideImage]);
+
+  const next = useCallback(() => { void go(index + 1); }, [go, index]);
+  const prev = useCallback(() => { void go(index - 1); }, [go, index]);
 
   // Autoplay timer
   useEffect(() => {
@@ -270,28 +325,28 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     return () => clearTimeout(id);
   }, [paused, count, index, next]);
 
+  // Clear previous-slide layer after crossfade completes
+  useEffect(() => {
+    if (prevIndex === null) return;
+    const id = window.setTimeout(() => setPrevIndex(null), reduceMotion ? 160 : 520);
+    return () => window.clearTimeout(id);
+  }, [prevIndex, index, reduceMotion]);
+
   useEffect(() => {
     const onVis = () => setPageHidden(document.hidden);
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  // Preload ONLY the next upcoming slide after idle so the active LCP hero image gets full bandwidth
+  // Preload upcoming slide(s) in the background so transitions are instant
   useEffect(() => {
     if (!slides || slides.length < 2) return;
     const nextIdx = (index + 1) % slides.length;
-    const nextSlide = slides[nextIdx];
-    if (!nextSlide) return;
     const timer = window.setTimeout(() => {
-      const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 640;
-      const targetSrc = isSmallScreen ? (nextSlide.mobileImage || nextSlide.image) : nextSlide.image;
-      if (targetSrc) {
-        const img = new Image();
-        img.src = targetSrc;
-      }
-    }, 1500);
+      void preloadSlideImage(slides[nextIdx]);
+    }, 800);
     return () => window.clearTimeout(timer);
-  }, [slides, index]);
+  }, [slides, index, preloadSlideImage]);
 
   const safeIndex = count > 0 ? index % count : 0;
   const currentSlide = slides[safeIndex];
@@ -324,46 +379,56 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     return null;
   }
 
-  const { category, campaign, image, mobileImage, isCustomPromo, banner, bannerLink } = currentSlide;
+  const { category, banner } = currentSlide;
 
-  const safeCampaign: Campaign = campaign || {
-    eyebrow: 'Verified Deals',
-    headline: [category?.name || 'Exclusive', 'Collection'],
-    description: 'Explore quality products and verified sellers on Suqafuran',
-    cta: 'Shop Now',
-  };
+  const renderSlideContent = (slide: Slide, slideIdx: number) => {
+    const {
+      category: slideCat,
+      campaign: slideCampaign,
+      image: slideImg,
+      mobileImage: slideMobileImg,
+      isCustomPromo: slideIsCustom,
+      banner: slideBanner,
+      bannerLink: slideLink,
+    } = slide;
 
-  const variants = {
-    enter: (dir: number) => (reduceMotion ? { opacity: 0 } : { opacity: 0, x: dir * 50 }),
-    center: { opacity: 1, x: 0 },
-    exit: (dir: number) => (reduceMotion ? { opacity: 0 } : { opacity: 0, x: dir * -50 }),
-  };
+    const safeCampaign: Campaign = slideCampaign || {
+      eyebrow: 'Verified Deals',
+      headline: [slideCat?.name || 'Exclusive', 'Collection'],
+      description: 'Explore quality products and verified sellers on Suqafuran',
+      cta: 'Shop Now',
+    };
 
-  const renderPosterContent = () => {
-    const targetUrl = bannerLink || `/${category.slug}`;
+    const targetUrl = slideLink || `/${slideCat.slug}`;
     const isExternal = targetUrl.startsWith('http');
 
-    const innerContent = isCustomPromo ? (
+    const innerContent = slideIsCustom ? (
       /* ── Custom Promotional Flyer / Banner (Clean graphic display without overlaid buttons) ── */
-      image ? (
+      slideImg ? (
         <div className="relative w-full h-full">
           <picture className="w-full h-full block">
-            {mobileImage && (
-              <source media="(max-width: 639px)" srcSet={mobileImage} />
+            {slideMobileImg && (
+              <source media="(max-width: 639px)" srcSet={slideMobileImg} />
             )}
             <img
-              src={image}
-              alt={banner?.title || category.name || 'Suqafuran Promotion'}
+              src={slideImg}
+              alt={slideBanner?.title || slideCat.name || 'Suqafuran Promotion'}
               width={1080}
               height={608}
               draggable={false}
-              loading={safeIndex === 0 ? 'eager' : 'lazy'}
+              loading="eager"
               decoding="async"
-              {...(safeIndex === 0 ? ({ fetchpriority: 'high' } as any) : ({ fetchpriority: 'low' } as any))}
+              {...(slideIdx === 0 ? ({ fetchpriority: 'high' } as any) : {})}
+              onLoad={(e) => {
+                if (e.currentTarget.currentSrc) {
+                  loadedSrcsRef.current.add(e.currentTarget.currentSrc);
+                }
+                loadedSrcsRef.current.add(slideImg);
+              }}
               onError={(e) => {
                 const target = e.currentTarget;
-                if (banner?.image_url && target.src !== banner.image_url) {
-                  target.src = banner.image_url;
+                if (slideBanner?.image_url && target.src !== slideBanner.image_url) {
+                  target.src = slideBanner.image_url;
                 }
               }}
               className="w-full h-full object-contain bg-[#eaf6ff] dark:bg-neutral-900 select-none transition-transform duration-700 group-hover:scale-[1.01]"
@@ -373,10 +438,10 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
       ) : (
         <div className="w-full h-full bg-gradient-to-tr from-[#0078E8] via-indigo-600 to-[#FF9600] flex flex-col items-center justify-center text-white p-6 text-center">
           <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black uppercase tracking-tight">
-            {banner?.title || category.name}
+            {slideBanner?.title || slideCat.name}
           </h2>
           <p className="text-sm sm:text-lg text-white/90 mt-2 max-w-lg">
-            {banner?.subtitle || 'Explore verified shops and best deals on Suqafuran'}
+            {slideBanner?.subtitle || 'Explore verified shops and best deals on Suqafuran'}
           </p>
         </div>
       )
@@ -419,20 +484,20 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
             {/* Soft decorative offset ring */}
             <div aria-hidden className="absolute inset-0 translate-x-2 translate-y-2 sm:translate-x-4 sm:translate-y-4 rounded-full bg-[#00BFFF]/20 dark:bg-[#00BFFF]/15" />
             <div aria-hidden className="absolute -inset-1.5 sm:-inset-2 rounded-full border-2 border-dashed border-[#0078E8]/25" />
-            {image ? (
+            {slideImg ? (
               <img
-                src={image}
-                alt={category.name}
+                src={slideImg}
+                alt={slideCat.name}
                 draggable={false}
-                loading={safeIndex === 0 ? 'eager' : 'lazy'}
+                loading="eager"
                 decoding="async"
-                {...(safeIndex === 0 ? ({ fetchpriority: 'high' } as any) : ({ fetchpriority: 'low' } as any))}
+                {...(slideIdx === 0 ? ({ fetchpriority: 'high' } as any) : {})}
                 className="relative z-10 w-full h-full rounded-full object-cover shadow-lg border-2 border-white dark:border-neutral-800"
                 style={{ objectPosition: safeCampaign.focus ?? 'center' }}
               />
             ) : (
               <div className="relative z-10 w-full h-full rounded-full bg-slate-100 dark:bg-neutral-800 flex items-center justify-center text-slate-400">
-                <span className="text-xs font-bold">{category.name}</span>
+                <span className="text-xs font-bold">{slideCat.name}</span>
               </div>
             )}
             <Swoosh className="absolute -bottom-2 sm:-bottom-4 left-[8%] w-[84%] h-3 sm:h-7 pointer-events-none" strokeWidth={5} />
@@ -447,9 +512,9 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
           href={targetUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => handleBannerAction(banner)}
+          onClick={() => handleBannerAction(slideBanner)}
           className="absolute inset-0 w-full h-full block cursor-pointer group"
-          aria-label={banner?.title || category.name || 'Promotional Poster'}
+          aria-label={slideBanner?.title || slideCat.name || 'Promotional Poster'}
         >
           {innerContent}
         </a>
@@ -459,9 +524,9 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
     return (
       <Link
         to={targetUrl}
-        onClick={() => handleBannerAction(banner)}
+        onClick={() => handleBannerAction(slideBanner)}
         className="absolute inset-0 w-full h-full block cursor-pointer group"
-        aria-label={banner?.title || category.name || 'Promotional Poster'}
+        aria-label={slideBanner?.title || slideCat.name || 'Promotional Poster'}
       >
         {innerContent}
       </Link>
@@ -482,32 +547,50 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocused(false); }}
-      className="relative w-full aspect-video aspect-[16/9] overflow-hidden rounded-2xl border border-gray-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0078E8] shadow-sm select-none"
+      onTouchStart={(e) => {
+        if (count > 1) touchStartXRef.current = e.touches[0].clientX;
+      }}
+      onTouchEnd={(e) => {
+        if (count <= 1 || touchStartXRef.current === null) return;
+        const delta = e.changedTouches[0].clientX - touchStartXRef.current;
+        touchStartXRef.current = null;
+        if (delta < -SWIPE_PX) next();
+        else if (delta > SWIPE_PX) prev();
+      }}
+      className="relative w-full aspect-video aspect-[16/9] overflow-hidden rounded-2xl border border-gray-100 dark:border-neutral-800 bg-[#eaf6ff] dark:bg-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0078E8] shadow-sm select-none"
     >
-      <AnimatePresence initial={false} custom={direction} mode="wait">
-        <motion.div
-          key={category.id}
-          custom={direction}
-          variants={variants}
-          initial="enter"
-          animate="center"
-          exit="exit"
-          transition={{ duration: reduceMotion ? 0.15 : 0.4, ease: [0.22, 1, 0.36, 1] }}
-          drag={count > 1 ? 'x' : false}
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.15}
-          onDragEnd={(_, info) => {
-            if (info.offset.x < -SWIPE_PX) next();
-            else if (info.offset.x > SWIPE_PX) prev();
-          }}
-          role="group"
-          aria-roledescription="slide"
-          aria-label={`${safeIndex + 1} of ${count}: ${banner?.title || category.name}`}
-          className="absolute inset-0 w-full h-full touch-pan-y"
-        >
-          {renderPosterContent()}
-        </motion.div>
-      </AnimatePresence>
+      {slides.map((slide, i) => {
+        const isActive = i === safeIndex;
+        const isPrevious = i === prevIndex && i !== safeIndex;
+        const isNextUpcoming = count > 1 && i === (safeIndex + 1) % count;
+        // Keep active, previous (underneath during crossfade), and next slide mounted so images stay decoded
+        if (!isActive && !isPrevious && !isNextUpcoming) return null;
+
+        return (
+          <div
+            key={slide.category.id}
+            role="group"
+            aria-roledescription="slide"
+            aria-hidden={!isActive}
+            aria-label={`${i + 1} of ${count}: ${slide.banner?.title || slide.category.name}`}
+            style={{
+              transitionProperty: 'opacity',
+              transitionDuration: reduceMotion ? '150ms' : '500ms',
+              transitionTimingFunction: 'ease-in-out',
+            }}
+            className={clsx(
+              'absolute inset-0 w-full h-full touch-pan-y',
+              isActive
+                ? 'opacity-100 z-[2] pointer-events-auto'
+                : isPrevious
+                  ? 'opacity-100 z-[1] pointer-events-none'
+                  : 'opacity-0 z-0 pointer-events-none'
+            )}
+          >
+            {renderSlideContent(slide, i)}
+          </div>
+        );
+      })}
 
       {/* ── Carousel Controls: Layered floating controls ── */}
       {count > 1 && (
@@ -559,7 +642,7 @@ export const CampaignCarousel: React.FC<{ categories: CampaignCategory[] }> = ({
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      go(i, i > safeIndex ? 1 : -1);
+                      void go(i);
                     }}
                     className="min-w-[28px] min-h-[28px] sm:min-w-[32px] sm:min-h-[32px] p-1 flex items-center justify-center group cursor-pointer"
                   >

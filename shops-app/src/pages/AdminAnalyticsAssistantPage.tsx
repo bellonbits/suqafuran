@@ -142,7 +142,7 @@ Executive decision-making requires dependable access to real-time intelligence.
         <AnalyticsTabs />
 
         {/* Page Container */}
-        <div className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 flex flex-col">
+        <div className="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 flex flex-col">
           {/* Header */}
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

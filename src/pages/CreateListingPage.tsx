@@ -183,7 +183,7 @@ const CreateListingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-4xl mx-auto px-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6">
         <div className="bg-white rounded-lg shadow">
           <div className="px-6 py-8">
             <h1 className="text-3xl font-bold mb-8">Create New Listing</h1>

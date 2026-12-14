@@ -65,7 +65,7 @@ export default function SecurityLogsPage() {
 
     return (
         <div className="min-h-screen bg-white dark:bg-black pt-20 pb-32">
-            <div className="max-w-2xl mx-auto px-4 sm:px-6">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <Link href="/account" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white mb-6">
                     <ArrowLeft className="w-4 h-4" /> Back to Account
                 </Link>
@@ -88,7 +88,7 @@ export default function SecurityLogsPage() {
 
                 {/* Devices */}
                 <h2 className="text-sm font-black uppercase tracking-wide text-gray-400 dark:text-neutral-500 mb-3">Devices</h2>
-                <div className="space-y-3 mb-10">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-10">
                     {devices && devices.length === 0 && (
                         <p className="text-sm text-gray-400 dark:text-neutral-500 py-4">No device history recorded yet.</p>
                     )}

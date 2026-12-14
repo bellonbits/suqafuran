@@ -12,6 +12,7 @@ import api, { optimizeCloudinaryUrl } from '@/services/api';
 import { listingsService, makeShopSlug } from '@/services/listings';
 import { feedbackService, averageRating } from '@/services/feedback';
 import { analyticsService } from '@/services/analytics';
+import { attributionService } from '@/services/attributionService';
 import { offersService } from '@/services/offers';
 import { nativeFileService } from '@/services/nativeFiles';
 import { useTrackItemView } from '@/hooks/useViewTracking';
@@ -231,7 +232,7 @@ export default function ProductDetailPage() {
                 '@type': 'Offer',
                 price: listing.price,
                 priceCurrency: listing.currency || 'KES',
-                availability: listing.is_sold || listing.status !== 'active'
+                availability: listing.is_sold || listing.status === 'sold' || listing.status !== 'active'
                     ? 'https://schema.org/OutOfStock'
                     : 'https://schema.org/InStock',
                 url: `https://suqafuran.com/listings/${listing.id}`,
@@ -457,7 +458,7 @@ export default function ProductDetailPage() {
 
     if (isLoading) {
         return (
-            <div className="mx-auto max-w-7xl px-4 py-8 animate-pulse space-y-8 pb-24">
+            <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8 animate-pulse space-y-8 pb-24">
                 <div className="h-6 w-32 bg-gray-200 dark:bg-neutral-900 rounded-full" />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                     <div className="md:col-span-1 aspect-square bg-gray-200 dark:bg-neutral-900 rounded-lg" />
@@ -482,7 +483,16 @@ export default function ProductDetailPage() {
         );
     }
 
-    const isSold = listing.is_sold || listing.status !== 'active';
+    const isUnderReview =
+        listing.status === 'pending' ||
+        (listing as any).moderation_status === 'pending' ||
+        (listing as any).approval_status === 'pending';
+    const isRejected =
+        listing.status === 'rejected' ||
+        listing.status === 'closed' ||
+        (listing as any).moderation_status === 'rejected' ||
+        (listing as any).approval_status === 'rejected';
+    const isSold = !isUnderReview && !isRejected && Boolean(listing.is_sold || listing.status === 'sold');
     const sellerName = listing.owner?.business_name || listing.owner?.full_name || 'Shop';
     const sellerSlug = listing.owner ? makeShopSlug(sellerName, listing.owner_id) : '';
     const hasDiscount = typeof listing.compare_at_price === 'number' && listing.compare_at_price > (listing.price ?? 0);
@@ -490,7 +500,7 @@ export default function ProductDetailPage() {
 
     return (
         <div className="pb-36 md:pb-8 bg-gray-50 dark:bg-black min-h-screen">
-            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+            <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
                 {/* Header Navigation */}
                 <button
                     onClick={() => router.back()}
@@ -517,6 +527,20 @@ export default function ProductDetailPage() {
                                 decoding="async"
                                 className="h-full w-full object-cover"
                             />
+                            {isUnderReview && (
+                                <div className="absolute inset-0 bg-amber-950/35 flex items-center justify-center">
+                                    <span className="bg-amber-500 text-white font-black text-sm px-4 py-1.5 rounded-full uppercase tracking-wide shadow-md">
+                                        Under Review
+                                    </span>
+                                </div>
+                            )}
+                            {isRejected && (
+                                <div className="absolute inset-0 bg-red-950/40 flex items-center justify-center">
+                                    <span className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full uppercase tracking-wide shadow-md">
+                                        Not Approved
+                                    </span>
+                                </div>
+                            )}
                             {isSold && (
                                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                                     <span className="bg-white text-gray-900 font-black text-sm px-4 py-1.5 rounded-full uppercase tracking-wide">Sold</span>
@@ -552,6 +576,26 @@ export default function ProductDetailPage() {
 
                     {/* Right: Info + Action panel */}
                     <div className="md:col-span-3 space-y-5">
+                        {isUnderReview && (
+                            <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-4 space-y-1">
+                                <p className="text-sm font-black text-amber-900 dark:text-amber-300">
+                                    Under Review — Pending Verification &amp; Approval
+                                </p>
+                                <p className="text-xs text-amber-800 dark:text-amber-200/80 leading-relaxed">
+                                    This product is currently under review and will not be published to the marketplace until it is verified and approved.
+                                </p>
+                            </div>
+                        )}
+                        {isRejected && (
+                            <div className="rounded-2xl border border-red-300 bg-red-50 dark:bg-red-950/30 dark:border-red-800 p-4 space-y-1">
+                                <p className="text-sm font-black text-red-900 dark:text-red-300">
+                                    Listing Not Approved
+                                </p>
+                                <p className="text-xs text-red-800 dark:text-red-200/80 leading-relaxed">
+                                    This product did not pass verification and is not visible to buyers.
+                                </p>
+                            </div>
+                        )}
                         <div>
                             {categoryName && (
                                 <div className="text-xs font-bold text-orange-600 dark:text-orange-400 uppercase tracking-wide mb-1.5">
@@ -622,7 +666,7 @@ export default function ProductDetailPage() {
                         </div>
 
                         {/* Primary CTAs (desktop) */}
-                        {!isSold && (
+                        {!isSold && !isUnderReview && !isRejected && (
                             <div className="space-y-3">
                                 <div className="hidden md:flex gap-3">
                                     <button
@@ -645,6 +689,11 @@ export default function ProductDetailPage() {
                                                 shop_id: listing.owner_id,
                                                 device_type: analyticsService.getDeviceType(),
                                             }).catch(() => {});
+                                            attributionService.trackLead({
+                                                product_id: listing.id,
+                                                seller_id: listing.owner_id,
+                                                contact_channel: 'internal_message',
+                                            });
                                             trackStartChat({
                                                 item_id: listing.id,
                                                 item_name: field(listing.title_en, listing.title_so) || listing.title_en,
@@ -919,7 +968,7 @@ export default function ProductDetailPage() {
                 {relatedListings.length > 0 && (
                     <div>
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Related Listings</h2>
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                             {relatedListings.map(rel => (
                                 <ProductCard key={rel.id} listing={rel} />
                             ))}
@@ -929,7 +978,7 @@ export default function ProductDetailPage() {
             </div>
 
             {/* Sticky mobile action bar */}
-            {!isSold && (
+            {!isSold && !isUnderReview && !isRejected && (
                 <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-t border-slate-200 dark:border-neutral-800 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-2 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
                     <div className="flex-shrink-0 flex flex-col justify-center pr-1 max-w-[85px] min-[380px]:max-w-none">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500 leading-none mb-0.5">Price</span>
@@ -970,6 +1019,11 @@ export default function ProductDetailPage() {
                                 shop_id: listing.owner_id,
                                 device_type: analyticsService.getDeviceType(),
                             }).catch(() => {});
+                            attributionService.trackLead({
+                                product_id: listing.id,
+                                seller_id: listing.owner_id,
+                                contact_channel: 'internal_message',
+                            });
                             trackStartChat({
                                 item_id: listing.id,
                                 item_name: field(listing.title_en, listing.title_so) || listing.title_en,

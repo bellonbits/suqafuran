@@ -210,7 +210,7 @@ export default function VerificationPage() {
   const isRejected = verification.status === 'rejected';
 
   return (
-    <div className="space-y-5 pb-20 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-5 pb-20 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Top Header ── */}
       <div className="flex items-center justify-between pt-1">

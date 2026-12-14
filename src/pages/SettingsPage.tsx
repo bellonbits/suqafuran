@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import {
     User, Mail, Phone, Lock,
     Camera, Shield, Bell, CheckCircle,
-    Loader2, XCircle, Edit3, Trash2, MapPin
+    Loader2, XCircle, Edit3, Trash2, MapPin, Fingerprint
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
@@ -16,12 +16,14 @@ import { getAvatarUrl } from '../utils/imageUtils';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { Globe } from 'lucide-react';
 import { useLocationStore } from '../store/useLocationStore';
+import { useBiometricAuth } from '../hooks/useBiometricAuth';
 
 const SettingsPage: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { user, setUser } = useAuthStore();
     const { city: detectedCity } = useLocationStore();
+    const biometric = useBiometricAuth();
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -303,6 +305,50 @@ const SettingsPage: React.FC = () => {
                                     {t('settings.changePassword')}
                                 </Button>
                             </div>
+
+                            {biometric.supported && (
+                                <div className="mt-4 flex items-center justify-between p-5 bg-gray-50 rounded-2xl border border-gray-100">
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2 bg-primary-50 rounded-xl">
+                                            <Fingerprint className="h-4 w-4 text-primary-500" />
+                                        </div>
+                                        <div>
+                                            <p className="font-bold text-sm text-gray-900">
+                                                {biometric.availability?.label ?? 'Biometric'} sign-in
+                                            </p>
+                                            <p className="text-xs text-gray-400 mt-0.5">
+                                                {biometric.enabled
+                                                    ? 'Enabled — sign in with your device biometrics.'
+                                                    : 'Use Face ID, Touch ID or fingerprint to sign in.'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Button
+                                        variant="outline"
+                                        className="rounded-xl text-sm font-semibold border-2"
+                                        disabled={biometric.busy}
+                                        onClick={async () => {
+                                            if (biometric.enabled) {
+                                                await biometric.disable();
+                                            } else {
+                                                await biometric.enable();
+                                            }
+                                        }}
+                                    >
+                                        {biometric.busy ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : biometric.enabled ? (
+                                            'Disable'
+                                        ) : (
+                                            'Enable'
+                                        )}
+                                    </Button>
+                                </div>
+                            )}
+
+                            {biometric.error && (
+                                <p className="mt-3 text-xs font-medium text-red-500">{biometric.error}</p>
+                            )}
                         </div>
                     </div>
 

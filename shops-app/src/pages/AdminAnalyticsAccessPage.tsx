@@ -143,7 +143,7 @@ export default function AdminAnalyticsAccessPage() {
       <div className="min-h-screen bg-slate-50 dark:bg-neutral-950 flex flex-col">
         <AnalyticsTabs />
 
-        <div className="max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        <div className="max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

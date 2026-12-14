@@ -11,7 +11,7 @@ export const Footer: React.FC = () => {
             }}
             className="border-t border-gray-100 bg-white dark:border-neutral-800 dark:bg-neutral-950 md:!pb-6 text-slate-800 dark:text-neutral-100"
         >
-            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+            <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
                 {/* ─── Top Grid Sections ────────────────────────────────────────── */}
                 <div className="grid grid-cols-2 gap-6 sm:gap-8 md:grid-cols-5">
                     {/* Brand Section */}

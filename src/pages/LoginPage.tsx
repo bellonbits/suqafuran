@@ -9,8 +9,9 @@ import { AuthLayout } from '../components/AuthLayout';
 import { useAuthStore } from '../store/useAuthStore';
 import { authService } from '../services/authService';
 import { Capacitor } from '@capacitor/core';
-import { Preferences } from '@capacitor/preferences';
 import { BiometricScanner } from '../components/BiometricScanner';
+import { biometricService } from '../services/biometricService';
+import type { BiometricSession } from '../services/biometricService';
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_SECONDS = 5 * 60;
@@ -64,8 +65,8 @@ const LoginPage: React.FC = () => {
         if (remaining > 0) startCountdown(remaining);
 
         if (Capacitor.isNativePlatform()) {
-            Preferences.get({ key: 'suqa_biometric_creds' }).then(({ value }) => {
-                if (value) setHasBiometrics(true);
+            biometricService.isEnabled().then((enabled) => {
+                if (enabled) setHasBiometrics(true);
             });
         }
 
@@ -119,12 +120,17 @@ const LoginPage: React.FC = () => {
             saveLockout({ attempts: 0, lockedUntil: 0 });
             useAuthStore.setState({ token: response.access_token });
 
-            if (Capacitor.isNativePlatform()) {
-                await Preferences.set({ key: 'suqa_biometric_creds', value: JSON.stringify({ email, password }) });
-                setHasBiometrics(true);
-            }
             const user = await authService.getMe();
             login(user, response.access_token);
+
+            if (Capacitor.isNativePlatform()) {
+                const enabled = await biometricService.enable({
+                    token: response.access_token,
+                    user,
+                    savedAt: Date.now(),
+                });
+                if (enabled) setHasBiometrics(true);
+            }
             navigate('/');
         } catch (err: any) {
             const detail = err.response?.data?.detail;
@@ -183,20 +189,21 @@ const LoginPage: React.FC = () => {
         }
     };
 
-    const handleBiometricSuccess = async () => {
+    const handleBiometricSuccess = async (session: BiometricSession) => {
         setShowScanner(false);
+        if (!session?.token) {
+            setError(t('auth.invalidCredentials', 'Biometric login failed. Please sign in manually.'));
+            return;
+        }
         try {
-            const { value } = await Preferences.get({ key: 'suqa_biometric_creds' });
-            if (!value) return;
-            const creds = JSON.parse(value);
             setIsLoading(true);
-            const response = await authService.login({ email: creds.email, password: creds.password });
-            saveLockout({ attempts: 0, lockedUntil: 0 });
-            useAuthStore.setState({ token: response.access_token });
+            useAuthStore.setState({ token: session.token });
             const user = await authService.getMe();
-            login(user, response.access_token);
+            saveLockout({ attempts: 0, lockedUntil: 0 });
+            login(user, session.token);
             navigate('/');
         } catch {
+            useAuthStore.setState({ token: null, user: null, isAuthenticated: false });
             setError(t('auth.invalidCredentials', 'Biometric login failed. Please sign in manually.'));
         } finally {
             setIsLoading(false);
@@ -435,7 +442,7 @@ const LoginPage: React.FC = () => {
                 <BiometricScanner
                     onComplete={handleBiometricSuccess}
                     onCancel={() => setShowScanner(false)}
-                    fetchResult={async () => new Promise((resolve) => setTimeout(() => resolve({ is_authentic: true, match_score: 99.9 }), 1500))}
+                    fetchResult={() => biometricService.unlock()}
                 />
             )}
         </AuthLayout>

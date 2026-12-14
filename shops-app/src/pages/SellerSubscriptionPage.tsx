@@ -121,7 +121,7 @@ export default function SubscriptionPage() {
   }
 
   return (
-    <div className="space-y-8 pb-16 max-w-5xl mx-auto px-1 md:px-0">
+    <div className="space-y-8 pb-16 max-w-[1440px] mx-auto px-1 md:px-0">
       
       {/* ── Header ── */}
       <div className="text-center space-y-2 pt-2">

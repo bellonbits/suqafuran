@@ -46,7 +46,7 @@ export const MonitoringLayout: React.FC<MonitoringLayoutProps> = ({
     <div className="min-h-screen bg-slate-50 dark:bg-black">
       {/* Header */}
       <header className="border-b border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="py-4 flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -115,7 +115,7 @@ export const MonitoringLayout: React.FC<MonitoringLayoutProps> = ({
       </header>
 
       {/* Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}
       </main>
     </div>

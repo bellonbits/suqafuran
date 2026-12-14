@@ -1,6 +1,8 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuth';
+import { canUserSell } from '@/lib/sellerAccess';
+import api from '@/services/api';
 import type { User } from '@/types';
 
 interface ProtectedRouteProps {
@@ -42,6 +44,9 @@ function hasRole(user: User, role: 'seller' | 'admin' | 'agent'): boolean {
 // Admins can access any role-gated area (seller, agent, or admin dashboards)
 // — being an admin is a superset of the other dashboard roles.
 function isAuthorized(user: User, requiredRole: 'seller' | 'admin' | 'agent'): boolean {
+  if (requiredRole === 'seller') {
+    return canUserSell(user);
+  }
   if (hasRole(user, requiredRole)) return true;
   if (requiredRole !== 'admin' && hasRole(user, 'admin')) return true;
   return false;
@@ -54,14 +59,32 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
 
   const user = store.user || stored.user;
   const isAuthenticated = store.isAuthenticated || stored.isAuthenticated;
+  const [liveBlocked, setLiveBlocked] = useState(false);
+
+  useEffect(() => {
+    if (requiredRole !== 'seller' || !isAuthenticated || !user) return;
+    let active = true;
+    api.get('/users/me')
+      .then((res) => {
+        if (!active || !res?.data) return;
+        if (typeof (store as any).setUser === 'function') {
+          (store as any).setUser(res.data);
+        }
+        if (!canUserSell(res.data)) {
+          setLiveBlocked(true);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [requiredRole, isAuthenticated, user?.id]);
 
   // Not logged in -> redirect immediately with target location saved for post-login return
   if (!isAuthenticated || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Insufficient permissions -> if trying to access seller tools without seller verification, show verification prompt
-  if (requiredRole && !isAuthorized(user, requiredRole)) {
+  // Insufficient permissions -> if trying to access seller tools without verified account, redirect to /sell gate
+  if (requiredRole && (!isAuthorized(user, requiredRole) || (requiredRole === 'seller' && liveBlocked))) {
     if (requiredRole === 'seller') {
       return <Navigate to="/sell" replace />;
     }

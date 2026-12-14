@@ -90,7 +90,7 @@ const ListingDetailPage: React.FC = () => {
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b">
-        <div className="max-w-6xl mx-auto px-6 py-6 flex justify-between items-center">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex justify-between items-center">
           <button
             onClick={() => navigate(-1)}
             className="text-gray-600 hover:text-gray-900 flex items-center gap-2"
@@ -117,7 +117,7 @@ const ListingDetailPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 py-12">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Images Section */}
           <div className="lg:col-span-2">
@@ -144,7 +144,7 @@ const ListingDetailPage: React.FC = () => {
 
               {/* Thumbnail Gallery */}
               {listing.images.length > 1 && (
-                <div className="bg-gray-100 p-4 grid grid-cols-6 gap-2">
+                <div className="bg-gray-100 p-4 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
                   {listing.images.map((img, idx) => (
                     <button
                       key={idx}

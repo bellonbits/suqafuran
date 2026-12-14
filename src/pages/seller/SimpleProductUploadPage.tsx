@@ -195,7 +195,7 @@ export const SimpleProductUploadPage: React.FC = () => {
   if (publishedSuccess) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-100 shadow-xl text-center space-y-6">
+        <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-slate-100 shadow-xl text-center space-y-6">
           <div className="w-20 h-20 bg-sky-50 text-sky-500 rounded-full flex items-center justify-center mx-auto ring-8 ring-sky-50/50">
             <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
           </div>
@@ -257,7 +257,7 @@ export const SimpleProductUploadPage: React.FC = () => {
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Top Simple Header & Step Bar */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
           <button
             onClick={() => {
               if (currentStep > 1) setCurrentStep(currentStep - 1);
@@ -299,7 +299,7 @@ export const SimpleProductUploadPage: React.FC = () => {
       </div>
 
       {/* Step Container */}
-      <div className="max-w-2xl mx-auto px-4 pt-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         {/* ── STEP 1: ADD PHOTOS ────────────────────────────────────── */}
         {currentStep === 1 && (
           <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-100 space-y-6">

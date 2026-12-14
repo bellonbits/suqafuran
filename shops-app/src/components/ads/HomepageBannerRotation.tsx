@@ -259,8 +259,8 @@ export function HomepageBannerRotation({
     touchDeltaX.current = 0;
   };
 
-  // Widescreen 16:9 ratio matching video/display banner standards with a 16px radius.
-  const frame = 'aspect-video aspect-[16/9] w-full';
+  // Sleek widescreen ratio for sponsored ad strips; full 16:9 for standalone rotator.
+  const frame = pair ? 'h-[175px] sm:h-[205px] lg:h-[235px] w-full' : 'aspect-video aspect-[16/9] w-full';
   const radius = 'rounded-2xl';
 
 
@@ -332,8 +332,8 @@ export function HomepageBannerRotation({
       totalCount === 1
         ? 'shrink-0 snap-start w-full'
         : totalCount === 2
-        ? 'shrink-0 snap-start w-full sm:w-[calc((100%-1rem)/2)]'
-        : 'shrink-0 snap-start w-full sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)]';
+        ? 'shrink-0 snap-start w-[85%] sm:w-[calc((100%-1rem)/2)]'
+        : 'shrink-0 snap-start w-[85%] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)]';
 
     return (
       <section className="w-full">
