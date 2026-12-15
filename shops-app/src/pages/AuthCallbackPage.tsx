@@ -39,8 +39,12 @@ export default function AuthCallbackPage() {
           trackLogin({ method: provider, user_role: role });
         }
 
-        const returnTo = sessionStorage.getItem('suqafuran_auth_return_to') || '/';
+        const rawReturnTo = sessionStorage.getItem('suqafuran_auth_return_to') || '/';
         sessionStorage.removeItem('suqafuran_auth_return_to');
+        const returnTo =
+          rawReturnTo === '/login' || rawReturnTo === '/signup' || rawReturnTo.startsWith('/auth/callback')
+            ? '/'
+            : rawReturnTo;
         navigate(returnTo, { replace: true });
       } catch {
         if (cancelled) return;

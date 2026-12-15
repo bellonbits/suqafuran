@@ -83,7 +83,7 @@ export default function SignupPage() {
     };
 
     const handleGoogleSignup = () => {
-        window.location.href = authService.getGoogleLoginUrl(from);
+        authService.startGoogleLogin(from);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {

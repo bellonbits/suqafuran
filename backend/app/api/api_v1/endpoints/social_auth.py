@@ -53,6 +53,11 @@ async def login_social(provider: str, request: Request):
     if not client:
          raise HTTPException(status_code=400, detail=f"OAuth client for {provider} not configured")
 
+    if request.query_params.get("app") == "1" or request.query_params.get("platform") in ("android", "ios", "mobile", "capacitor"):
+        request.session["oauth_app_redirect"] = "com.suqafuran.app"
+    else:
+        request.session.pop("oauth_app_redirect", None)
+
     if settings.BACKEND_URL and (settings.ENVIRONMENT == "production" or settings.BACKEND_URL.startswith("https://")):
         redirect_uri = f"{settings.BACKEND_URL.rstrip('/')}{settings.API_V1_STR}/auth/callback/{provider}"
     else:
@@ -189,8 +194,12 @@ async def auth_callback_provider(
         user.id, expires_delta=access_token_expires
     )
     
-    frontend_url = (settings.FRONTEND_URL or "https://suqafuran.com").rstrip("/")
-    redirect_url = f"{frontend_url}/auth/callback?token={access_token}&provider={provider}&is_new={'1' if is_new_user else '0'}"
+    app_scheme = request.session.pop("oauth_app_redirect", None)
+    if app_scheme:
+        redirect_url = f"{app_scheme}://auth/callback?token={access_token}&provider={provider}&is_new={'1' if is_new_user else '0'}"
+    else:
+        frontend_url = (settings.FRONTEND_URL or "https://suqafuran.com").rstrip("/")
+        redirect_url = f"{frontend_url}/auth/callback?token={access_token}&provider={provider}&is_new={'1' if is_new_user else '0'}"
     
     response = RedirectResponse(url=redirect_url)
     response.set_cookie(

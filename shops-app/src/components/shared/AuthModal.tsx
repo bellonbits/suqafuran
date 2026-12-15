@@ -207,7 +207,7 @@ export const AuthModal: React.FC = () => {
                                 type="button"
                                 onClick={() => {
                                     const returnTo = typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/';
-                                    window.location.href = authService.getGoogleLoginUrl(returnTo);
+                                    authService.startGoogleLogin(returnTo);
                                 }}
                                 aria-label="Continue with Google"
                                 title="Continue with Google"

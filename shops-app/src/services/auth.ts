@@ -1,4 +1,5 @@
 import api, { API_BASE_URL } from './api';
+import { isCapacitorApp } from '../lib/capacitor-utils';
 import type { User } from '../types';
 
 interface OtpAck {
@@ -15,7 +16,22 @@ export const authService = {
                 // Ignore storage errors
             }
         }
-        return `${API_BASE_URL.replace(/\/$/, '')}/auth/login/google`;
+        const baseUrl = `${API_BASE_URL.replace(/\/$/, '')}/auth/login/google`;
+        return isCapacitorApp() ? `${baseUrl}?app=1` : baseUrl;
+    },
+
+    startGoogleLogin(returnPath?: string): void {
+        const url = this.getGoogleLoginUrl(returnPath);
+        if (typeof window === 'undefined') return;
+        if (isCapacitorApp()) {
+            // Open in system browser (Chrome/Safari) so Google OAuth works and deep-links back into the app
+            const opened = window.open(url, '_system');
+            if (!opened) {
+                window.location.href = url;
+            }
+            return;
+        }
+        window.location.href = url;
     },
 
     async loginWithPassword(email: string, password: string): Promise<{ access_token: string }> {

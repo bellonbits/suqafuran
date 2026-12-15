@@ -142,7 +142,7 @@ export default function LoginPage() {
     };
 
     const handleGoogleLogin = () => {
-        window.location.href = authService.getGoogleLoginUrl(from);
+        authService.startGoogleLogin(from);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
