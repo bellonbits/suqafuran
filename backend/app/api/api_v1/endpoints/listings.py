@@ -715,20 +715,12 @@ async def create_listing(
         effective_owner_id = owner_id
     owner_for_checks = db.get(User, effective_owner_id) if effective_owner_id != current_user.id else current_user
 
-    # Verify the owner has verified contact (phone or tier1) or is marked verified
-    from app.models.user import UserVerifiedLevel
-    is_verified_seller = (
-        owner_for_checks.is_verified or
-        owner_for_checks.has_verification_level(UserVerifiedLevel.phone) or
-        owner_for_checks.has_verification_level(UserVerifiedLevel.tier1) or
-        owner_for_checks.has_verification_level(UserVerifiedLevel.tier2) or
-        bool(owner_for_checks.phone and len(owner_for_checks.phone.strip()) >= 8)
-    )
-    if not is_verified_seller:
-        raise HTTPException(
-            status_code=403,
-            detail="Phone verification required to post products. Please verify your phone number to get started."
-        )
+    # Enforce publishing permissions independently of verified badge, while
+    # blocking REJECTED / FAILED / PENDING verification records and suspended users.
+    from app.services.verification_sync import can_user_publish_listing
+    can_publish, publish_reason = can_user_publish_listing(db, owner_for_checks)
+    if not can_publish:
+        raise HTTPException(status_code=403, detail=publish_reason)
 
     # Check product limit based on subscription plan
     from app.services.subscription_service import subscription_service
@@ -1338,6 +1330,11 @@ def update_listing(
         raise HTTPException(status_code=404, detail="Listing not found")
     if not current_user.is_admin and (listing.owner_id != current_user.id):
         raise HTTPException(status_code=400, detail="Not enough privileges")
+    if not current_user.is_admin:
+        from app.services.verification_sync import can_user_publish_listing
+        can_publish, publish_reason = can_user_publish_listing(db, current_user)
+        if not can_publish:
+            raise HTTPException(status_code=403, detail=publish_reason)
     listing = crud_listing.update_listing(db=db, db_obj=listing, listing_in=listing_in)
 
     # Recalculate shop's primary category based on updated listing
@@ -1368,6 +1365,11 @@ async def patch_listing(
         raise HTTPException(status_code=404, detail="Listing not found")
     if not current_user.is_admin and (listing.owner_id != current_user.id):
         raise HTTPException(status_code=400, detail="Not enough privileges")
+    if not current_user.is_admin and listing_in.get("status") == "active":
+        from app.services.verification_sync import can_user_publish_listing
+        can_publish, publish_reason = can_user_publish_listing(db, current_user)
+        if not can_publish:
+            raise HTTPException(status_code=403, detail=publish_reason)
 
     from datetime import datetime as dt
 

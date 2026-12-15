@@ -68,6 +68,7 @@ def authenticate(
 
 def update_user(db: Session, db_obj: User, user_in: UserUpdate) -> User:
     update_data = user_in.model_dump(exclude_unset=True)
+    update_data.pop("is_verified", None)
 
     if "phone" in update_data and update_data["phone"]:
         cleaned_phone = normalize_phone(update_data["phone"])
@@ -102,7 +103,10 @@ def update_user(db: Session, db_obj: User, user_in: UserUpdate) -> User:
 
 
 def verify_user(db: Session, db_obj: User) -> User:
-    db_obj.is_verified = True
+    from app.models.user import UserVerifiedLevel
+    db_obj.email_verified = True
+    if db_obj.verified_level == UserVerifiedLevel.guest:
+        db_obj.verified_level = UserVerifiedLevel.tier1
     db_obj.updated_at = datetime.utcnow()
     db.add(db_obj)
     db.commit()

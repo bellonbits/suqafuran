@@ -89,6 +89,10 @@ async def apply_for_verification(
     db.add(db_obj)
     db.commit()
     db.refresh(db_obj)
+
+    from app.services.verification_sync import sync_user_verification_state
+    sync_user_verification_state(db, current_user.id, commit=True)
+
     return db_obj
 
 @router.get("/me", response_model=Optional[VerificationRequest])
@@ -225,21 +229,10 @@ def update_verification_status(
     if notes is not None:
         request.notes = notes
     db.add(request)
+    db.flush()
 
-    # If approved, update user's verification status
-    if status == VerificationStatus.APPROVED:
-        from app.models.user import UserVerifiedLevel
-        user = db.get(User, request.user_id)
-        if user:
-            user.is_verified = True
-            # Map request tier to UserVerifiedLevel
-            if request.tier == "premium":
-                user.verified_level = UserVerifiedLevel.premium
-            elif request.tier == "tier3":
-                user.verified_level = UserVerifiedLevel.tier3
-            else:
-                user.verified_level = UserVerifiedLevel.tier2
-            db.add(user)
+    from app.services.verification_sync import sync_user_verification_state
+    sync_user_verification_state(db, request.user_id, commit=False)
 
     db.add(AuditLog(
         user_id=current_user.id,
@@ -277,6 +270,9 @@ def request_more_information(
     request.notes = f"{request.notes}\n---\nMore info requested: {message}" if request.notes else f"More info requested: {message}"
     request.status = VerificationStatus.PENDING
     db.add(request)
+    db.flush()
+    from app.services.verification_sync import sync_user_verification_state
+    sync_user_verification_state(db, request.user_id, commit=False)
     db.add(AuditLog(
         user_id=current_user.id,
         action="VERIFICATION_REQUEST_INFO",
@@ -305,6 +301,9 @@ def reverify_seller(
 
     request.status = VerificationStatus.PENDING
     db.add(request)
+    db.flush()
+    from app.services.verification_sync import sync_user_verification_state
+    sync_user_verification_state(db, request.user_id, commit=False)
     db.add(AuditLog(
         user_id=current_user.id,
         action="VERIFICATION_REVERIFY",

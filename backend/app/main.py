@@ -254,6 +254,15 @@ async def ensure_checkout_receipt_schema():
                 "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS sender_user_id INTEGER NULL",
                 "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS recipient_user_id INTEGER NULL",
                 "ALTER TABLE visitor_analytics_event ADD COLUMN IF NOT EXISTS delivery_status VARCHAR(32) NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS signup_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS first_search_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS first_view_listing_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS first_add_to_cart_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS first_purchase_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS repeat_purchase_at TIMESTAMP NULL",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS current_stage VARCHAR(64) NOT NULL DEFAULT 'signup'",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE",
+                "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NULL",
             ):
                 conn.execute(text(ddl))
         logger.info("visitor_intelligence extended schema ready")

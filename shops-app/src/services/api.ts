@@ -46,15 +46,17 @@ export function optimizeCloudinaryUrl(url?: string | null, options: { width?: nu
     // so there's little to gain from transforming them.
     if (/\.gif($|\?)/i.test(url)) return url;
 
-    const { width = 1920, quality = 'auto', fetch_format = 'auto' } = options;
+    const { width = 1200, quality = 'auto', fetch_format = 'auto' } = options;
 
     // Insert optimization params into Cloudinary URL
-    // Format: /image/upload/w_1920,q_auto,f_auto/...
+    // Format: /image/upload/c_limit,w_1200,q_auto:good,f_auto/...
+    // Avoid dpr_auto on thumbnails/cards so 3x mobile screens don't download 3x-larger assets.
     const parts = url.split('/upload/');
     if (parts.length !== 2) return url;
 
-    const params = [`w_${width}`, `q_${quality}`, `f_${fetch_format}`];
-    return `${parts[0]}/upload/${params.join(',')},dpr_auto/${parts[1]}`;
+    const qParam = quality === 'auto' ? 'q_auto:good' : `q_${quality}`;
+    const params = ['c_limit', `w_${width}`, qParam, `f_${fetch_format}`];
+    return `${parts[0]}/upload/${params.join(',')}/${parts[1]}`;
 }
 
 const api = axios.create({

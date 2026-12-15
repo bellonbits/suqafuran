@@ -1,4 +1,5 @@
 from typing import Any
+import logging
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlmodel import Session
@@ -12,6 +13,7 @@ from app.models.audit import AuditLog
 from app.core.metrics import USER_REGISTRATIONS_TOTAL, SUCCESSFUL_LOGINS_TOTAL
 from starlette.responses import RedirectResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 oauth = OAuth()
@@ -151,6 +153,8 @@ async def auth_callback_provider(
             user_id=user.id, action="USER_SIGNUP", resource_type="user",
             resource_id=user.id, details=f"Social signup ({provider}): {user.email}"
         ))
+        db.commit()
+        db.refresh(user)
         try:
             from app.models.analytics import ConversionFunnel
             db.add(ConversionFunnel(
@@ -158,10 +162,10 @@ async def auth_callback_provider(
                 signup_at=datetime.utcnow(),
                 current_stage="signup",
             ))
-        except Exception:
-            pass
-        db.commit()
-        db.refresh(user)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.warning(f"Failed to record social signup conversion funnel: {e}")
         USER_REGISTRATIONS_TOTAL.labels(method=f"social_{provider}").inc()
     else:
         if getattr(user, "is_suspended", False):

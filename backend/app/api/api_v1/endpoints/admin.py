@@ -1828,6 +1828,21 @@ def update_shop(
             shop.is_featured = shop_data.is_featured
         if shop_data.is_verified is not None:
             shop.is_verified = shop_data.is_verified
+            if shop_data.is_verified is False:
+                from app.models.verification import VerificationRequest, VerificationStatus
+                from app.services.verification_sync import sync_user_verification_state
+                approved_reqs = db.exec(
+                    select(VerificationRequest).where(
+                        VerificationRequest.user_id == shop.id,
+                        VerificationRequest.status == VerificationStatus.APPROVED,
+                    )
+                ).all()
+                for req in approved_reqs:
+                    req.status = VerificationStatus.REJECTED
+                    req.notes = (req.notes + "\n" if req.notes else "") + "Invalidated by admin shop update"
+                    db.add(req)
+                db.flush()
+                sync_user_verification_state(db, shop.id, commit=False)
         if shop_data.free_delivery is not None:
             shop.free_delivery = shop_data.free_delivery
         if shop_data.is_active is not None:

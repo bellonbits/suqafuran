@@ -85,12 +85,27 @@ def create_user_signup(
 
 @router.get("/me", response_model=UserResponse)
 def read_user_me(
+    db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_active_user),
 ) -> Any:
     """
-    Get current user.
+    Get current user with authoritative verification_status.
     """
-    return current_user
+    from app.services.verification_sync import (
+        get_latest_verification_request,
+        is_identity_verified_from_request,
+        sync_user_verification_state,
+        get_effective_verification_status,
+    )
+
+    latest = get_latest_verification_request(db, current_user.id)
+    if latest is not None and current_user.is_verified != is_identity_verified_from_request(latest):
+        sync_user_verification_state(db, current_user.id, commit=True)
+        db.refresh(current_user)
+
+    resp = UserResponse.model_validate(current_user)
+    resp.verification_status = get_effective_verification_status(db, current_user)
+    return resp
 
 
 @router.get("/public/{user_id}", response_model=dict)
@@ -106,11 +121,22 @@ def read_user_public(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    from app.services.verification_sync import (
+        get_latest_verification_request,
+        is_identity_verified_from_request,
+        get_effective_verification_status,
+    )
+    latest = get_latest_verification_request(db, user.id)
+    effective_verified = (
+        is_identity_verified_from_request(latest) if latest is not None else bool(user.is_verified)
+    )
+
     return {
         "full_name": user.full_name,
         "business_name": user.business_name,
         "id": user.id,
-        "is_verified": user.is_verified,
+        "is_verified": effective_verified,
+        "verification_status": get_effective_verification_status(db, user),
         "avatar_url": user.avatar_url,
         "phone": user.phone,
         "response_time": user.response_time,
@@ -438,7 +464,7 @@ def resend_verification(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    if user.is_verified:
+    if user.email_verified:
         return {"message": "Email is already verified"}
     
     code = generate_verification_code()

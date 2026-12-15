@@ -427,57 +427,40 @@ class SubscriptionService:
 
     def auto_verify_existing_sellers(self, seller_id: int, session: Session) -> dict:
         """
-        Auto-verify sellers based on:
-        1. Already approved VerificationRequest (passed document verification)
-        2. Has existing listings on platform (already vetted seller)
-        Returns: {auto_verified: bool, reason: str, verification_data: dict}
+        Sync IdentityVerification for a seller ONLY if they have an explicitly
+        APPROVED latest VerificationRequest (and not failed).
+        Does NOT auto-verify based on having listings or unverified accounts.
         """
         try:
-            verification_data = {}
+            from app.services.verification_sync import (
+                get_latest_verification_request,
+                is_identity_verified_from_request,
+                sync_user_verification_state,
+            )
 
-            # Check 1: Has approved VerificationRequest from existing verification system
-            approved_verification = session.exec(
-                select(VerificationRequest)
-                .where(VerificationRequest.user_id == seller_id)
-                .where(VerificationRequest.status == VerificationStatus.APPROVED)
-            ).first()
-
-            if approved_verification:
-                verification_data = {
-                    "type": "existing_verification",
-                    "verification_id": approved_verification.id,
-                    "document_type": approved_verification.document_type,
-                    "tier": approved_verification.tier,
-                    "verified_at": approved_verification.updated_at,
-                    "auto_verification_status": approved_verification.auto_verification_status,
-                }
-                logger.info(
-                    f"Seller {seller_id} has approved VerificationRequest (tier {approved_verification.tier})"
+            latest_req = get_latest_verification_request(session, seller_id)
+            if not is_identity_verified_from_request(latest_req):
+                sync_user_verification_state(session, seller_id, commit=True)
+                reason = (
+                    f"Verification status is {latest_req.status.value}"
+                    if latest_req is not None
+                    else "Identity verification not submitted"
                 )
-
-            # Check 2: Has existing listings (shop owner on platform)
-            has_listings = session.exec(
-                select(Listing).where(Listing.owner_id == seller_id).limit(1)
-            ).first()
-
-            if has_listings:
-                verification_data["has_listings"] = True
-                verification_data["reason_for_approval"] = "existing shop owner"
-                logger.info(f"Seller {seller_id} has existing listings on platform")
-            else:
-                verification_data["has_listings"] = False
-
-            # Auto-approve if EITHER condition is true
-            should_auto_approve = approved_verification is not None or has_listings is not None
-
-            if not should_auto_approve:
                 return {
                     "auto_verified": False,
-                    "reason": "New seller without verification or listings",
-                    "verification_data": verification_data,
+                    "reason": reason,
+                    "verification_data": {},
                 }
 
-            # Auto-approve: Create or update IdentityVerification record
+            verification_data = {
+                "type": "existing_verification",
+                "verification_id": latest_req.id,
+                "document_type": latest_req.document_type,
+                "tier": latest_req.tier,
+                "verified_at": latest_req.updated_at,
+                "auto_verification_status": latest_req.auto_verification_status,
+            }
+
             verification = session.exec(
                 select(IdentityVerification).where(
                     IdentityVerification.seller_id == seller_id
@@ -491,37 +474,26 @@ class SubscriptionService:
                     verified_at=datetime.utcnow(),
                     phone_verified=True,
                     email_verified=True,
-                    id_type=approved_verification.document_type if approved_verification else "shop_owner",
-                    id_number=approved_verification.id_number if approved_verification else None,
+                    id_type=latest_req.document_type,
+                    id_number=latest_req.id_number or "",
                 )
                 session.add(verification)
             else:
                 verification.status = "approved"
-                verification.verified_at = datetime.utcnow()
+                verification.rejection_reason = None
+                verification.verified_at = verification.verified_at or datetime.utcnow()
                 verification.phone_verified = True
                 verification.email_verified = True
-                if approved_verification and not verification.id_type:
-                    verification.id_type = approved_verification.document_type
-                    verification.id_number = approved_verification.id_number
+                if not verification.id_type:
+                    verification.id_type = latest_req.document_type
+                    verification.id_number = latest_req.id_number or ""
                 session.add(verification)
 
-            # Update user's is_verified flag
-            user = session.exec(
-                select(User).where(User.id == seller_id)
-            ).first()
-
-            if user:
-                user.is_verified = True
-                session.add(user)
-
-            session.commit()
-
-            reason = "approved verification" if approved_verification else "existing shop owner"
-            logger.info(f"Auto-verified seller {seller_id} ({reason})")
+            sync_user_verification_state(session, seller_id, commit=True)
 
             return {
                 "auto_verified": True,
-                "reason": reason,
+                "reason": "approved verification",
                 "verification_data": verification_data,
             }
 

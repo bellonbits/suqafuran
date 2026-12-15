@@ -8,6 +8,8 @@ import {
     AlertCircle, RefreshCw, Image as ImageIcon, ChevronDown, FileText
 } from 'lucide-react';
 import { verificationsService } from '@/services/verifications';
+import api from '@/services/api';
+import { useAuthStore } from '@/store/useAuth';
 import type { VerificationRequest } from '@/types';
 
 const DOCUMENT_TYPE_KEYS = [
@@ -49,6 +51,11 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({ onClos
             setIsLoading(true);
             const data = await verificationsService.getMyVerificationStatus();
             setStatus(data);
+            const meRes = await api.get('/users/me').catch(() => null);
+            if (meRes?.data) {
+                const setUser = (useAuthStore.getState() as any).setUser;
+                if (typeof setUser === 'function') setUser(meRes.data);
+            }
         } catch (err) {
             console.error('Failed to fetch verification status:', err);
         } finally {
@@ -173,15 +180,19 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({ onClos
     return (
         <div className="space-y-6">
             {/* Status Banner */}
-            {status && (
+            {status && (() => {
+                const isApproved = status.status === 'approved' && status.auto_verification_status !== 'failed';
+                const isFailed = status.auto_verification_status === 'failed';
+                const isPending = status.status === 'pending' && !isFailed;
+                return (
                 <div className={`p-4 rounded-2xl border-2 flex items-center gap-4 ${
-                    status.status === 'approved'
+                    isApproved
                         ? 'bg-green-50 border-green-200 dark:bg-green-900/20 dark:border-green-800'
-                        : status.status === 'pending'
+                        : isPending
                         ? 'bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800'
                         : 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800'
                 }`}>
-                    {status.status === 'approved' ? (
+                    {isApproved ? (
                         <>
                             <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
                                 <CheckCircle className="w-6 h-6 text-green-600 dark:text-green-400" />
@@ -192,7 +203,7 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({ onClos
                             </div>
                             <Shield className="w-8 h-8 text-green-500 dark:text-green-400 ml-auto shrink-0" />
                         </>
-                    ) : status.status === 'pending' ? (
+                    ) : isPending ? (
                         <>
                             <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
                                 <Loader2 className="w-6 h-6 text-blue-600 dark:text-blue-400 animate-spin" />
@@ -208,13 +219,14 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({ onClos
                                 <XCircle className="w-6 h-6 text-red-600 dark:text-red-400" />
                             </div>
                             <div>
-                                <h3 className="font-bold text-red-900 dark:text-red-200">Verification Rejected</h3>
+                                <h3 className="font-bold text-red-900 dark:text-red-200">{isFailed ? 'Verification Failed' : 'Verification Rejected'}</h3>
                                 <p className="text-sm text-red-700 dark:text-red-300">Please submit a new verification request with correct documents</p>
                             </div>
                         </>
                     )}
                 </div>
-            )}
+                );
+            })()}
 
             {/* Success Message */}
             {submitSuccess && (

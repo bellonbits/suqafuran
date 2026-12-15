@@ -145,7 +145,6 @@ class UserUpdate(SQLModel):
     shop_detail_banner: Optional[str] = None
     is_featured: Optional[bool] = None
     free_delivery: Optional[bool] = None
-    is_verified: Optional[bool] = None
 
 
 class PasswordChange(SQLModel):
@@ -157,4 +156,5 @@ class UserResponse(UserBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    verification_status: Optional[str] = None
 

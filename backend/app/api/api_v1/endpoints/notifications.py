@@ -100,7 +100,7 @@ def get_my_notifications(
             senders_map[u.id] = {
                 "name": u.full_name or u.business_name or "User",
                 "avatar": avatar,
-                "is_verified": bool(u.is_verified or getattr(u, "verified_level", None) != "guest"),
+                "is_verified": bool(u.is_verified),
                 "business_name": u.business_name,
             }
 

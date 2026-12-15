@@ -149,7 +149,18 @@ def get_current_seller(
     ).scalar() or 0
 
     from app.services.seller_performance_service import calculate_seller_performance
+    from app.services.verification_sync import (
+        get_latest_verification_request,
+        is_identity_verified_from_request,
+        get_effective_verification_status,
+    )
     perf = calculate_seller_performance(current_user.id, db)
+    latest_req = get_latest_verification_request(db, current_user.id)
+    effective_verified = (
+        is_identity_verified_from_request(latest_req)
+        if latest_req is not None
+        else bool(getattr(current_user, "is_verified", False))
+    )
 
     return {
         "id": current_user.id,
@@ -163,7 +174,8 @@ def get_current_seller(
         "shop_detail_banner": getattr(current_user, "shop_detail_banner", None),
         "avatar_url": getattr(current_user, "avatar_url", None),
         "logo_url": getattr(current_user, "logo_url", None),
-        "is_verified": getattr(current_user, "is_verified", False),
+        "is_verified": effective_verified,
+        "verification_status": get_effective_verification_status(db, current_user),
         "is_featured": getattr(current_user, "is_featured", False),
         "free_delivery": getattr(current_user, "free_delivery", False),
         "verified_level": getattr(current_user, "verified_level", None),

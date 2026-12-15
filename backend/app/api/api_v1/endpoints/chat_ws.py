@@ -48,7 +48,7 @@ async def websocket_chat_endpoint(
             user_id = current_user.id
             sender_name = current_user.full_name or "Someone"
             sender_avatar = current_user.avatar_url or current_user.logo_url or None
-            sender_verified = bool(current_user.is_verified or getattr(current_user, "verified_level", None) != "guest")
+            sender_verified = bool(current_user.is_verified)
     except Exception as e:
         logger.error(f"WebSocket auth failed: {e}")
         try:

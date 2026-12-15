@@ -262,7 +262,7 @@ export default function AgentDashboardPage() {
             billing_address:  'Same as shipping address',
             avatar:           shopUser.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
             business_name:    shopUser.business_name || shopUser.full_name || '',
-            is_verified:      shopUser.is_verified ?? true,
+            is_verified:      Boolean(shopUser.is_verified),
             trust_score:      shopUser.trust_score || 85,
             trust_level:      shopUser.trust_level || 'VERIFIED',
             rating:           '4.9 ★★★★★',

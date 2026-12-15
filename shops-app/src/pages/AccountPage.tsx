@@ -10,6 +10,7 @@ import { authService } from '@/services/authService';
 import { Mail, Phone, MapPin, Shield, Calendar, LogOut, Loader2, AlertCircle, Copy, Check, Camera, ExternalLink, Edit2, X, Save, Bell, ShieldCheck, Fingerprint } from 'lucide-react';
 import api, { resolveMediaUrl } from '@/services/api';
 import { VerificationSection } from '@/components/features/VerificationSection';
+import { getVerificationStatus } from '@/lib/sellerAccess';
 import { BuyerFollowUpsPanel } from '@/components/features/BuyerFollowUpsPanel';
 import { cameraService } from '@/services/camera';
 import { compressImage, validateImage } from '@/services/imageService';
@@ -434,7 +435,16 @@ function AccountPageContent() {
                     <Shield className="w-3.5 h-3.5 text-[#6cd4ff] flex-shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs text-gray-500 dark:text-gray-400">Status</p>
-                      <p className="text-xs font-semibold text-gray-900 dark:text-white">{profile.is_verified ? '✓ Verified' : 'Pending'}</p>
+                      <p className="text-xs font-semibold text-gray-900 dark:text-white">
+                        {(() => {
+                          const vStatus = getVerificationStatus(profile);
+                          if (vStatus === 'approved') return '✓ Verified';
+                          if (vStatus === 'rejected') return 'Denied';
+                          if (vStatus === 'failed') return 'Failed';
+                          if (vStatus === 'pending') return 'Pending';
+                          return 'Not Verified';
+                        })()}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -520,10 +530,33 @@ function AccountPageContent() {
 
               <div className="p-5 rounded-2xl bg-slate-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800">
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-2 font-bold uppercase">Verification</p>
-                <div className="flex items-center gap-2">
-                  <div className={`w-3 h-3 rounded-full ${profile.is_verified ? 'bg-green-500' : 'bg-yellow-500'}`}></div>
-                  <span className="font-bold text-gray-900 dark:text-white">{profile.is_verified ? 'Verified' : 'Pending'}</span>
-                </div>
+                {(() => {
+                  const vStatus = getVerificationStatus(profile);
+                  const dotClass =
+                    vStatus === 'approved'
+                      ? 'bg-green-500'
+                      : vStatus === 'rejected' || vStatus === 'failed'
+                      ? 'bg-red-500'
+                      : vStatus === 'pending'
+                      ? 'bg-yellow-500'
+                      : 'bg-gray-400';
+                  const label =
+                    vStatus === 'approved'
+                      ? 'Verified'
+                      : vStatus === 'rejected'
+                      ? 'Denied'
+                      : vStatus === 'failed'
+                      ? 'Failed'
+                      : vStatus === 'pending'
+                      ? 'Pending'
+                      : 'Not Submitted';
+                  return (
+                    <div className="flex items-center gap-2">
+                      <div className={`w-3 h-3 rounded-full ${dotClass}`}></div>
+                      <span className="font-bold text-gray-900 dark:text-white">{label}</span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="p-5 rounded-2xl bg-slate-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800">

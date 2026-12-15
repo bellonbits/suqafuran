@@ -209,7 +209,7 @@ def send_message(
         preview = clean_preview.replace("[PRODUCT_IMAGE]:", "").replace("[IMAGE]:", "").strip()[:80]
     now_iso = (msg.created_at.isoformat() + "Z") if msg.created_at and not msg.created_at.tzinfo else (msg.created_at.isoformat() if msg.created_at else datetime.utcnow().isoformat() + "Z")
     sender_avatar = current_user.avatar_url or current_user.logo_url or None
-    sender_verified = bool(current_user.is_verified or getattr(current_user, "verified_level", None) != "guest")
+    sender_verified = bool(current_user.is_verified)
 
     # 1. Guaranteed in-app notification created in DB (never lost if Celery worker is down)
     try:

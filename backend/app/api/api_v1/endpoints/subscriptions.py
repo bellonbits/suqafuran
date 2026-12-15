@@ -635,25 +635,45 @@ async def get_verification_status(
     session: Session = Depends(get_db),
 ):
     """
-    Get verification status for seller.
-    Auto-verifies if eligible based on existing verification or shop listings.
+    Get authoritative verification status for seller.
     """
     from app.models import IdentityVerification
+    from app.services.verification_sync import (
+        get_latest_verification_request,
+        is_identity_verified_from_request,
+        sync_user_verification_state,
+    )
 
     # Verify ownership
     if current_user.id != seller_id:
         raise HTTPException(status_code=403, detail="Not authorized")
 
+    latest_req = get_latest_verification_request(session, seller_id)
+    if latest_req is not None:
+        sync_user_verification_state(session, seller_id, commit=True)
+
     verification = session.exec(
         select(IdentityVerification).where(IdentityVerification.seller_id == seller_id)
     ).first()
 
-    if not verification:
-        # Try to auto-verify if not yet done
-        result = subscription_service.auto_verify_existing_sellers(seller_id, session)
-        verification = session.exec(
-            select(IdentityVerification).where(IdentityVerification.seller_id == seller_id)
-        ).first()
+    if latest_req is not None:
+        approved = is_identity_verified_from_request(latest_req)
+        auto_status = (latest_req.auto_verification_status or "").strip().lower()
+        effective_status = (
+            "rejected"
+            if latest_req.status.value == "rejected" or auto_status == "failed"
+            else ("approved" if approved else "pending")
+        )
+        return {
+            "status": effective_status,
+            "is_verified": approved,
+            "verified_at": latest_req.updated_at if approved else None,
+            "email_verified": getattr(current_user, "email_verified", False),
+            "phone_verified": getattr(current_user, "phone_verified", False),
+            "rejection_reason": latest_req.notes if effective_status == "rejected" else None,
+            "auto_verified": approved,
+            "id_type": latest_req.document_type,
+        }
 
     if not verification:
         return {
