@@ -263,11 +263,24 @@ async def ensure_checkout_receipt_schema():
                 "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS current_stage VARCHAR(64) NOT NULL DEFAULT 'signup'",
                 "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE",
                 "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NULL",
+                'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL',
+                "ALTER TABLE listing ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL",
             ):
                 conn.execute(text(ddl))
         logger.info("visitor_intelligence extended schema ready")
     except Exception as e:
         logger.error(f"Failed to ensure visitor_intelligence schema: {e}")
+
+    # Auto-purge users and listings whose 30-day recovery window has expired
+    try:
+        from sqlmodel import Session as _Session
+        from app.services.retention_service import purge_expired_deleted_records
+        with _Session(engine) as _db:
+            res = purge_expired_deleted_records(_db)
+            if res["purged_users"] or res["purged_listings"]:
+                logger.info(f"Retention auto-purge: {res}")
+    except Exception as e:
+        logger.warning(f"Retention auto-purge skipped: {e}")
 
 
 @app.on_event("startup")

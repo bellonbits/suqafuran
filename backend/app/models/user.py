@@ -71,6 +71,7 @@ class UserBase(SQLModel):
     trust_level: TrustLevel = Field(default=TrustLevel.NEW)
     is_flagged: bool = Field(default=False)
     is_suspended: bool = Field(default=False)
+    deleted_at: Optional[datetime] = Field(default=None, index=True)
 
     # Shop/Business Fields
     business_name: Optional[str] = Field(default=None)  # Business/shop name

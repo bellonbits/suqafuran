@@ -351,12 +351,16 @@ def _apply_registered_signups_filters(
         statement = statement.where(User.business_name.is_(None), User.is_admin == False)  # noqa: E712
     elif user_type == "admin":
         statement = statement.where(User.is_admin == True)  # noqa: E712
-    if status == "active":
-        statement = statement.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
-    elif status == "inactive":
-        statement = statement.where(User.is_active == False)  # noqa: E712
-    elif status == "suspended":
-        statement = statement.where(User.is_suspended == True)  # noqa: E712
+    if status == "deleted":
+        statement = statement.where(User.deleted_at.isnot(None))
+    else:
+        statement = statement.where(User.deleted_at.is_(None))
+        if status == "active":
+            statement = statement.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
+        elif status == "inactive":
+            statement = statement.where(User.is_active == False)  # noqa: E712
+        elif status == "suspended":
+            statement = statement.where(User.is_suspended == True)  # noqa: E712
     if verification == "verified":
         statement = statement.where(User.is_verified == True)  # noqa: E712
     elif verification == "unverified":
@@ -618,12 +622,98 @@ def delete_user_admin(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_active_superuser),
     user_id: int,
+    permanent: bool = Query(default=False, description="If true, permanently delete immediately; otherwise soft-delete for 30 days"),
 ) -> Any:
     """
-    Permanently delete a user account and all related data (cascade).
+    Delete a user account (and their listings).
+    By default, soft-deletes so it can be recovered within 30 days before
+    permanent auto-deletion. Pass ?permanent=true to delete immediately.
     """
-    from sqlalchemy import text
+    from app.services.retention_service import soft_delete_user, permanently_delete_user_cascade
 
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+
+    if permanent:
+        return permanently_delete_user_cascade(db, user, admin_id=current_user.id)
+    return soft_delete_user(db, user, admin_id=current_user.id)
+
+
+@router.post("/users/{user_id}/restore", response_model=UserResponse)
+def restore_user_admin(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    user_id: int,
+) -> Any:
+    """Recover a soft-deleted user (and their deleted listings) within 30 days."""
+    from app.services.retention_service import restore_user
+
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return restore_user(db, user, admin_id=current_user.id)
+
+
+@router.delete("/listings/{listing_id}")
+def delete_listing_admin(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    listing_id: int,
+    permanent: bool = Query(default=False, description="If true, permanently delete immediately; otherwise soft-delete for 30 days"),
+) -> Any:
+    """Delete a product listing (soft-delete with 30-day recovery by default, or ?permanent=true)."""
+    from app.services.retention_service import soft_delete_listing, permanently_delete_listing
+
+    listing = db.get(Listing, listing_id)
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+
+    if permanent:
+        return permanently_delete_listing(db, listing, admin_id=current_user.id)
+    soft_delete_listing(db, listing, admin_id=current_user.id)
+    return {"success": True, "deleted_listing_id": listing_id, "soft_deleted": True}
+
+
+@router.post("/listings/{listing_id}/restore", response_model=ListingRead)
+def restore_listing_admin(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    listing_id: int,
+) -> Any:
+    """Recover a soft-deleted product listing within 30 days."""
+    from app.services.retention_service import restore_listing
+
+    listing = db.get(Listing, listing_id)
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return restore_listing(db, listing, admin_id=current_user.id)
+
+
+@router.post("/retention/purge")
+def purge_expired_retention(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+) -> Any:
+    """(Admin) Permanently purge users and listings deleted more than 30 days ago."""
+    from app.services.retention_service import purge_expired_deleted_records
+    return purge_expired_deleted_records(db)
+
+
+def _legacy_delete_user_admin_unused(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    user_id: int,
+) -> Any:
+    from sqlalchemy import text
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1705,6 +1795,102 @@ def get_all_shops(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/shops/stats")
+def get_shop_stats(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+) -> Any:
+    """Counts for the Shop Management summary cards -- every seller
+    (business_name set), not just the verified+active+has-listings subset
+    GET /shops itself is scoped to."""
+    is_seller = User.business_name.isnot(None)
+    total = db.exec(select(func.count(User.id)).where(is_seller)).one()
+    active = db.exec(select(func.count(User.id)).where(is_seller, User.is_active == True, User.is_suspended == False)).one()  # noqa: E712
+    pending = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == False)).one()  # noqa: E712
+    verified = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == True)).one()  # noqa: E712
+    suspended = db.exec(select(func.count(User.id)).where(is_seller, User.is_suspended == True)).one()  # noqa: E712
+    return {"total": total, "active": active, "pending": pending, "verified": verified, "suspended": suspended}
+
+
+@router.get("/shops/directory")
+def get_shops_directory(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=1000),
+    search: Optional[str] = Query(None),
+    status: Optional[str] = Query(None, description="active, pending, verified, suspended"),
+) -> Any:
+    """
+    Every seller account (business_name set) with real listing/follower
+    counts and a shop rating -- unlike GET /shops, not restricted to
+    verified+active+has-active-listing, so newly-signed-up or unverified
+    shops show up here too.
+    """
+    from sqlmodel import func as _func
+    from app.models.follow import Follow
+
+    query = select(User).where(User.business_name.isnot(None))
+    if search:
+        query = query.where(User.business_name.ilike(f"%{search}%"))
+    if status == "active":
+        query = query.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
+    elif status == "pending":
+        query = query.where(User.is_verified == False)  # noqa: E712
+    elif status == "verified":
+        query = query.where(User.is_verified == True)  # noqa: E712
+    elif status == "suspended":
+        query = query.where(User.is_suspended == True)  # noqa: E712
+
+    total = db.exec(select(_func.count()).select_from(query.subquery())).one()
+    sellers = db.exec(query.order_by(User.created_at.desc()).offset(skip).limit(limit)).all()
+
+    seller_ids = [s.id for s in sellers]
+    listing_counts: dict = {}
+    active_listing_counts: dict = {}
+    follower_counts: dict = {}
+    if seller_ids:
+        for owner_id, total_count in db.exec(
+            select(Listing.owner_id, _func.count()).where(Listing.owner_id.in_(seller_ids)).group_by(Listing.owner_id)
+        ).all():
+            listing_counts[owner_id] = total_count
+        for owner_id, active_count in db.exec(
+            select(Listing.owner_id, _func.count()).where(Listing.owner_id.in_(seller_ids), Listing.status == "active").group_by(Listing.owner_id)
+        ).all():
+            active_listing_counts[owner_id] = active_count
+        for followed_id, follower_count in db.exec(
+            select(Follow.followed_id, _func.count()).where(Follow.followed_id.in_(seller_ids)).group_by(Follow.followed_id)
+        ).all():
+            follower_counts[followed_id] = follower_count
+
+    return {
+        "shops": [
+            {
+                "id": s.id,
+                "business_name": s.business_name,
+                "full_name": s.full_name,
+                "email": s.email,
+                "phone": s.phone,
+                "location": s.location,
+                "is_verified": s.is_verified,
+                "is_active": s.is_active,
+                "is_suspended": s.is_suspended,
+                "trust_score": s.trust_score,
+                "total_listings": listing_counts.get(s.id, 0),
+                "active_listings": active_listing_counts.get(s.id, 0),
+                "followers": follower_counts.get(s.id, 0),
+                "created_at": s.created_at,
+            }
+            for s in sellers
+        ],
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
 @router.get("/shops/{shop_id}", response_model=ShopRead)
 def get_shop(
     shop_id: int,
@@ -1847,6 +2033,19 @@ def update_shop(
             shop.free_delivery = shop_data.free_delivery
         if shop_data.is_active is not None:
             shop.is_active = shop_data.is_active
+            from app.models.business import Business
+            from app.models.audit import AuditLog
+            businesses = db.exec(select(Business).where(Business.owner_id == shop.id)).all()
+            for biz in businesses:
+                biz.is_active = shop_data.is_active
+                db.add(biz)
+            db.add(AuditLog(
+                user_id=current_user.id,
+                action="SHOP_ACTIVATED" if shop_data.is_active else "SHOP_DEACTIVATED",
+                resource_type="user",
+                resource_id=shop.id,
+                details=f"Shop {shop.business_name or shop.full_name} set is_active={shop_data.is_active}",
+            ))
 
         db.add(shop)
         db.commit()
@@ -1863,7 +2062,10 @@ def update_shop(
             for skip in range(0, 1000, 24):
                 cache.delete(f"admin:shops:{skip}:24")
             cache.delete("admin:shops:0:500")
-            # Clear public shops cache as well
+            # Clear public shops and listings caches as well
+            cache.delete_pattern("listings:*")
+            cache.delete_pattern("public_shops:*")
+            cache.delete_pattern("shops:*")
             for skip in range(0, 1000, 24):
                 cache.delete(f"public_shops:{skip}:24:all")
         except Exception:
@@ -2096,102 +2298,6 @@ async def update_shop_name(
 # second `@router.get("/shops")` here was silently unreachable dead code.
 # Removed; its logic (every business_name user, not just verified/active/
 # has-active-listing ones) is what /shops/directory below is for.
-
-@router.get("/shops/stats")
-def get_shop_stats(
-    *,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_active_superuser),
-) -> Any:
-    """Counts for the Shop Management summary cards -- every seller
-    (business_name set), not just the verified+active+has-listings subset
-    GET /shops itself is scoped to."""
-    is_seller = User.business_name.isnot(None)
-    total = db.exec(select(func.count(User.id)).where(is_seller)).one()
-    active = db.exec(select(func.count(User.id)).where(is_seller, User.is_active == True, User.is_suspended == False)).one()  # noqa: E712
-    pending = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == False)).one()  # noqa: E712
-    verified = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == True)).one()  # noqa: E712
-    suspended = db.exec(select(func.count(User.id)).where(is_seller, User.is_suspended == True)).one()  # noqa: E712
-    return {"total": total, "active": active, "pending": pending, "verified": verified, "suspended": suspended}
-
-
-@router.get("/shops/directory")
-def get_shops_directory(
-    *,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_active_superuser),
-    skip: int = Query(0, ge=0),
-    limit: int = Query(500, ge=1, le=1000),
-    search: Optional[str] = Query(None),
-    status: Optional[str] = Query(None, description="active, pending, verified, suspended"),
-) -> Any:
-    """
-    Every seller account (business_name set) with real listing/follower
-    counts and a shop rating -- unlike GET /shops, not restricted to
-    verified+active+has-active-listing, so newly-signed-up or unverified
-    shops show up here too.
-    """
-    from sqlmodel import func as _func
-    from app.models.follow import Follow
-
-    query = select(User).where(User.business_name.isnot(None))
-    if search:
-        query = query.where(User.business_name.ilike(f"%{search}%"))
-    if status == "active":
-        query = query.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
-    elif status == "pending":
-        query = query.where(User.is_verified == False)  # noqa: E712
-    elif status == "verified":
-        query = query.where(User.is_verified == True)  # noqa: E712
-    elif status == "suspended":
-        query = query.where(User.is_suspended == True)  # noqa: E712
-
-    total = db.exec(select(_func.count()).select_from(query.subquery())).one()
-    sellers = db.exec(query.order_by(User.created_at.desc()).offset(skip).limit(limit)).all()
-
-    seller_ids = [s.id for s in sellers]
-    listing_counts: dict = {}
-    active_listing_counts: dict = {}
-    follower_counts: dict = {}
-    if seller_ids:
-        for owner_id, total_count in db.exec(
-            select(Listing.owner_id, _func.count()).where(Listing.owner_id.in_(seller_ids)).group_by(Listing.owner_id)
-        ).all():
-            listing_counts[owner_id] = total_count
-        for owner_id, active_count in db.exec(
-            select(Listing.owner_id, _func.count()).where(Listing.owner_id.in_(seller_ids), Listing.status == "active").group_by(Listing.owner_id)
-        ).all():
-            active_listing_counts[owner_id] = active_count
-        for followed_id, follower_count in db.exec(
-            select(Follow.followed_id, _func.count()).where(Follow.followed_id.in_(seller_ids)).group_by(Follow.followed_id)
-        ).all():
-            follower_counts[followed_id] = follower_count
-
-    return {
-        "shops": [
-            {
-                "id": s.id,
-                "business_name": s.business_name,
-                "full_name": s.full_name,
-                "email": s.email,
-                "phone": s.phone,
-                "location": s.location,
-                "is_verified": s.is_verified,
-                "is_active": s.is_active,
-                "is_suspended": s.is_suspended,
-                "trust_score": s.trust_score,
-                "total_listings": listing_counts.get(s.id, 0),
-                "active_listings": active_listing_counts.get(s.id, 0),
-                "followers": follower_counts.get(s.id, 0),
-                "created_at": s.created_at,
-            }
-            for s in sellers
-        ],
-        "total": total,
-        "skip": skip,
-        "limit": limit,
-    }
-
 
 # ============== PRODUCT DATABASE ==============
 

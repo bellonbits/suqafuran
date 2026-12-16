@@ -200,6 +200,7 @@ def list_verification_requests(
                 "email": user.email,
                 "location": user.location,
                 "is_verified": user.is_verified,
+                "is_active": user.is_active,
                 "is_suspended": user.is_suspended,
                 "avatar_url": user.avatar_url,
             }

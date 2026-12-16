@@ -224,6 +224,7 @@ def read_categories(
             JOIN "user" u ON u.id = l.owner_id
             WHERE l.status = 'active'
               AND u.is_suspended = false
+              AND u.is_active = true
             GROUP BY l.category_id
             """
         )
@@ -310,6 +311,7 @@ def get_shop_counts_by_category(
             FROM "user" u
             INNER JOIN listing l ON l.owner_id = u.id AND l.status = 'active'
             WHERE u.is_verified = true
+              AND u.is_active = true
             GROUP BY l.category_id
         """)
     ).fetchall()
@@ -1051,6 +1053,8 @@ def get_public_shops(
             FROM "user" u
             LEFT JOIN shop_stats ss ON ss.owner_id = u.id
             WHERE u.business_name IS NOT NULL
+              AND u.is_active = true
+              AND u.is_suspended = false
               {category_filter}
               {search_filter}
             ORDER BY md5(u.id::text || :rotation_seed)
@@ -1062,6 +1066,8 @@ def get_public_shops(
             SELECT COUNT(DISTINCT u.id)
             FROM "user" u
             WHERE u.business_name IS NOT NULL
+              AND u.is_active = true
+              AND u.is_suspended = false
               {category_filter}
               {search_filter.replace('AND (u.business_name', 'AND (u.business_name') if search_filter else ''}
         """

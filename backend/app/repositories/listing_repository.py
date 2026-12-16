@@ -83,7 +83,7 @@ class SqlModelListingRepository:
         statement = (
             select(Listing)
             .join(User, Listing.owner_id == User.id)
-            .where(User.is_suspended == False)  # Security: Hide listings from suspended accounts
+            .where(User.is_suspended == False, User.is_active == True)  # Security: Hide listings from suspended or deactivated shops
             .order_by(
                 Listing.boost_level.desc(),
                 User.trust_score.desc(),
@@ -167,6 +167,7 @@ class SqlModelListingRepository:
                 JOIN "user" u ON u.id = l.owner_id
                 WHERE l.status = 'active'
                   AND u.is_suspended = false
+                  AND u.is_active = true
                 GROUP BY l.category_id
                 """
             )

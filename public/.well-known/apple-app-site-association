@@ -10,6 +10,8 @@
           { "/": "/search*", "comment": "Search" },
           { "/": "/messages*", "comment": "Messages" },
           { "/": "/orders*", "comment": "Orders" },
+          { "/": "/api/*", "exclude": true, "comment": "Never intercept backend API routes" },
+          { "/": "/.well-known/*", "exclude": true, "comment": "Well-known verification files" },
           { "/": "/*", "comment": "All other app routes" }
         ]
       }

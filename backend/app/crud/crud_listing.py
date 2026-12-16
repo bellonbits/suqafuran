@@ -28,7 +28,7 @@ def get_listings(
     statement = (
         select(Listing)
         .join(User, Listing.owner_id == User.id)
-        .where(User.is_suspended == False) # Security: Hide listings from suspended scammers
+        .where(User.is_suspended == False, User.is_active == True) # Security: Hide listings from suspended or deactivated shops
         .order_by(
             Listing.boost_level.desc(), 
             User.trust_score.desc(), # Primary anti-scam signal for ranking
@@ -141,9 +141,11 @@ def update_listing(
 
 
 def remove_listing(db: Session, *, id: int) -> Listing:
+    from datetime import datetime
     obj = db.get(Listing, id)
     if obj:
         obj.status = "deleted"
+        obj.deleted_at = datetime.utcnow()
         db.add(obj)
         db.commit()
         db.refresh(obj)

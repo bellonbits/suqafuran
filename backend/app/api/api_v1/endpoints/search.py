@@ -417,7 +417,7 @@ def search_universal(
     # 2. Matching Shops & Verified Sellers
     shop_stmt = (
         select(User)
-        .where(User.is_suspended == False)
+        .where(User.is_suspended == False, User.is_active == True)
         .where(
             (User.business_name.ilike(pattern))
             | (User.full_name.ilike(pattern))
@@ -613,7 +613,7 @@ def ai_shopper(
     # Find matching shops in this niche
     shop_stmt = (
         select(User)
-        .where(User.is_suspended == False)
+        .where(User.is_suspended == False, User.is_active == True)
         .where(
             (User.business_name.ilike(f"%{clean_keywords}%"))
             | (User.shop_description.ilike(f"%{clean_keywords}%"))

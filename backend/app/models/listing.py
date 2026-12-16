@@ -53,6 +53,7 @@ class ListingBase(SQLModel):
     is_sold: bool = Field(default=False, index=True)
     sold_at: Optional[datetime] = Field(default=None)
     sold_via: Optional[str] = Field(default=None)  # "platform" | "external" | "other"
+    deleted_at: Optional[datetime] = Field(default=None, index=True)
 
     # Security & Fraud Fields
     image_hashes: Optional[List[str]] = Field(default=[], sa_column=Column(JSON)) # Perceptual hashes for duplicate detection
