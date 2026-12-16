@@ -140,15 +140,12 @@ def update_listing(
     return db_obj
 
 
-def remove_listing(db: Session, *, id: int) -> Listing:
-    from datetime import datetime
+def remove_listing(db: Session, *, id: int) -> Optional[Listing]:
+    from app.services.retention_service import permanently_delete_listing
+
     obj = db.get(Listing, id)
     if obj:
-        obj.status = "deleted"
-        obj.deleted_at = datetime.utcnow()
-        db.add(obj)
-        db.commit()
-        db.refresh(obj)
+        permanently_delete_listing(db, obj)
     return obj
 
 

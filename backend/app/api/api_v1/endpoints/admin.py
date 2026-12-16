@@ -173,23 +173,24 @@ def read_admin_stats(
     month_start = now - timedelta(days=30)
     prev_month_start = now - timedelta(days=60)
 
-    total_users = db.exec(select(func.count(User.id))).one()
-    active_users = db.exec(select(func.count(User.id)).where(User.is_active == True)).one()  # noqa: E712
-    suspended_accounts = db.exec(select(func.count(User.id)).where(User.is_suspended == True)).one()  # noqa: E712
+    not_deleted = User.deleted_at.is_(None)
+    total_users = db.exec(select(func.count(User.id)).where(not_deleted)).one()
+    active_users = db.exec(select(func.count(User.id)).where(not_deleted, User.is_active == True)).one()  # noqa: E712
+    suspended_accounts = db.exec(select(func.count(User.id)).where(not_deleted, User.is_suspended == True)).one()  # noqa: E712
 
     is_seller = User.business_name.isnot(None)
-    active_sellers = db.exec(select(func.count(User.id)).where(is_seller, User.is_active == True)).one()  # noqa: E712
+    active_sellers = db.exec(select(func.count(User.id)).where(not_deleted, is_seller, User.is_active == True)).one()  # noqa: E712
     active_buyers = max(active_users - active_sellers, 0)
-    verified_sellers = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == True)).one()  # noqa: E712
+    verified_sellers = db.exec(select(func.count(User.id)).where(not_deleted, is_seller, User.is_verified == True)).one()  # noqa: E712
 
     total_shops = db.exec(
         select(func.count(func.distinct(Listing.owner_id)))
         .select_from(Listing)
         .join(User, User.id == Listing.owner_id)
-        .where(Listing.status == "active", User.is_verified == True)  # noqa: E712
+        .where(Listing.status == "active", User.is_verified == True, not_deleted)  # noqa: E712
     ).one()
 
-    total_listings = db.exec(select(func.count(Listing.id))).one()
+    total_listings = db.exec(select(func.count(Listing.id)).where(Listing.deleted_at.is_(None), Listing.status != "deleted")).one()
     active_listings = db.exec(select(func.count(Listing.id)).where(Listing.status == "active")).one()
     pending_listings = db.exec(select(func.count(Listing.id)).where(Listing.status == "pending")).one()
     pending_promotions = db.exec(select(func.count(Promotion.id)).where(Promotion.status == PromotionStatus.SUBMITTED)).one()
@@ -433,15 +434,17 @@ def get_signup_stats(
     current_user: User = Depends(deps.get_current_active_superuser),
 ) -> Any:
     """Breakdown counts for the Registered Signups summary cards."""
-    total = db.exec(select(func.count(User.id))).one()
-    buyers = db.exec(select(func.count(User.id)).where(User.business_name.is_(None), User.is_admin == False)).one()  # noqa: E712
-    sellers = db.exec(select(func.count(User.id)).where(User.business_name.isnot(None))).one()
-    admins = db.exec(select(func.count(User.id)).where(User.is_admin == True)).one()  # noqa: E712
-    verified = db.exec(select(func.count(User.id)).where(User.is_verified == True)).one()  # noqa: E712
-    unverified = db.exec(select(func.count(User.id)).where(User.is_verified == False)).one()  # noqa: E712
-    active = db.exec(select(func.count(User.id)).where(User.is_active == True)).one()  # noqa: E712
-    inactive = db.exec(select(func.count(User.id)).where(User.is_active == False)).one()  # noqa: E712
-    suspended = db.exec(select(func.count(User.id)).where(User.is_suspended == True)).one()  # noqa: E712
+    not_deleted = User.deleted_at.is_(None)
+    total = db.exec(select(func.count(User.id)).where(not_deleted)).one()
+    buyers = db.exec(select(func.count(User.id)).where(not_deleted, User.business_name.is_(None), User.is_admin == False)).one()  # noqa: E712
+    sellers = db.exec(select(func.count(User.id)).where(not_deleted, User.business_name.isnot(None))).one()
+    admins = db.exec(select(func.count(User.id)).where(not_deleted, User.is_admin == True)).one()  # noqa: E712
+    verified = db.exec(select(func.count(User.id)).where(not_deleted, User.is_verified == True)).one()  # noqa: E712
+    unverified = db.exec(select(func.count(User.id)).where(not_deleted, User.is_verified == False)).one()  # noqa: E712
+    active = db.exec(select(func.count(User.id)).where(not_deleted, User.is_active == True)).one()  # noqa: E712
+    inactive = db.exec(select(func.count(User.id)).where(not_deleted, User.is_active == False)).one()  # noqa: E712
+    suspended = db.exec(select(func.count(User.id)).where(not_deleted, User.is_suspended == True)).one()  # noqa: E712
+    deleted = db.exec(select(func.count(User.id)).where(User.deleted_at.isnot(None))).one()
     return {
         "total": total,
         "buyers": buyers,
@@ -452,6 +455,7 @@ def get_signup_stats(
         "active": active,
         "inactive": inactive,
         "suspended": suspended,
+        "deleted": deleted,
     }
 
 class AgentEmailIn(BaseModel):
@@ -665,19 +669,16 @@ def delete_listing_admin(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_active_superuser),
     listing_id: int,
-    permanent: bool = Query(default=False, description="If true, permanently delete immediately; otherwise soft-delete for 30 days"),
+    permanent: bool = Query(default=True, description="Listings are always permanently deleted"),
 ) -> Any:
-    """Delete a product listing (soft-delete with 30-day recovery by default, or ?permanent=true)."""
-    from app.services.retention_service import soft_delete_listing, permanently_delete_listing
+    """Permanently delete a product listing and its related records (no soft delete)."""
+    from app.services.retention_service import permanently_delete_listing
 
     listing = db.get(Listing, listing_id)
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
 
-    if permanent:
-        return permanently_delete_listing(db, listing, admin_id=current_user.id)
-    soft_delete_listing(db, listing, admin_id=current_user.id)
-    return {"success": True, "deleted_listing_id": listing_id, "soft_deleted": True}
+    return permanently_delete_listing(db, listing, admin_id=current_user.id)
 
 
 @router.post("/listings/{listing_id}/restore", response_model=ListingRead)

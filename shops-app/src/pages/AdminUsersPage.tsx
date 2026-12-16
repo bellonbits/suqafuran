@@ -38,6 +38,7 @@ interface SignupStats {
   active: number;
   inactive: number;
   suspended: number;
+  deleted?: number;
 }
 
 const adminNavItems = ADMIN_NAV_ITEMS.map(({ icon: Icon, ...item }) => ({
@@ -62,6 +63,7 @@ const PAGE_SIZE = 50;
 
 const UsersManagementPage = () => {
   const [users, setUsers] = useState<User[]>([]);
+  const [deletedUsers, setDeletedUsers] = useState<User[]>([]);
   const [stats, setStats] = useState<SignupStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,12 +100,14 @@ const UsersManagementPage = () => {
     setLoading(true);
     try {
       const params = { ...filterParams(), limit: PAGE_SIZE, skip: page * PAGE_SIZE };
-      const [usersRes, countRes] = await Promise.all([
+      const [usersRes, countRes, deletedRes] = await Promise.all([
         api.get('/admin/users', { params }),
         api.get('/admin/users/count', { params: filterParams() }),
+        api.get('/admin/users', { params: { status: 'deleted', limit: 200 } }).catch(() => ({ data: [] })),
       ]);
       setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
       setTotalMatching(countRes.data?.total ?? 0);
+      setDeletedUsers(Array.isArray(deletedRes.data) ? deletedRes.data : []);
     } catch (error) {
       console.error('Error loading users:', error);
     } finally {
@@ -155,6 +159,7 @@ const UsersManagementPage = () => {
     { label: 'Unverified', value: stats.unverified, icon: ShieldAlert, color: 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400' },
     { label: 'Active', value: stats.active, icon: Unlock, color: 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400' },
     { label: 'Suspended', value: stats.suspended, icon: ShieldOff, color: 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400' },
+    { label: 'Deleted (30d)', value: stats.deleted ?? deletedUsers.length, icon: Trash2, color: 'bg-slate-100 dark:bg-neutral-900 text-slate-600 dark:text-neutral-300' },
   ] : [];
 
   return (
@@ -438,6 +443,104 @@ const UsersManagementPage = () => {
           </div>
         </div>
       )}
+      {/* Deleted Accounts (30-Day Recovery) Table */}
+      <div className="mt-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-rose-500" />
+              Deleted Accounts (30-Day Recovery)
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300">
+                {deletedUsers.length}
+              </span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Deleted accounts are excluded from total user counts and can be recovered within 30 days before permanent deletion.
+            </p>
+          </div>
+        </div>
+        <div className="data-table-wrapper">
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Contact</th>
+                  <th className="hidden md:table-cell">Deleted On</th>
+                  <th>Recovery Window</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deletedUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-8 text-slate-400 text-xs font-medium">
+                      No deleted accounts awaiting purge.
+                    </td>
+                  </tr>
+                ) : (
+                  deletedUsers.map((du) => {
+                    const deletedMs = du.deleted_at ? new Date(du.deleted_at).getTime() : Date.now();
+                    const daysElapsed = Math.max(0, Math.floor((Date.now() - deletedMs) / 86400000));
+                    const daysLeft = Math.max(0, 30 - daysElapsed);
+                    return (
+                      <tr key={`deleted-${du.id}`}>
+                        <td>
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-neutral-800 flex items-center justify-center text-slate-600 dark:text-neutral-300 font-bold text-xs flex-shrink-0">
+                              {(du.full_name || du.email || '?').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 dark:text-white truncate">{du.full_name || '—'}</p>
+                              <p className="text-xs text-slate-400 truncate">{du.business_name || 'Buyer'}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <p className="text-xs font-medium text-slate-700 dark:text-neutral-200">{du.email}</p>
+                          {du.phone && <p className="text-[11px] text-slate-400">{du.phone}</p>}
+                        </td>
+                        <td className="hidden md:table-cell text-xs text-slate-400">
+                          {du.deleted_at ? new Date(du.deleted_at).toLocaleDateString() : '—'}
+                        </td>
+                        <td>
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                            daysLeft <= 5
+                              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                          }`}>
+                            {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left
+                          </span>
+                        </td>
+                        <td className="text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleRestoreUser(du.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-xs font-bold transition-colors"
+                              title="Recover this account and its products"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Recover
+                            </button>
+                            <button
+                              onClick={() => handleDeleteUser(du.id, true)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold transition-colors"
+                              title="Permanently delete forever"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete Forever
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </DashboardLayout>
   );
 };

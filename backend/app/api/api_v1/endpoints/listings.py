@@ -1441,7 +1441,8 @@ def delete_listing(
     owner_id = listing.owner_id
     is_admin_takedown = current_user.is_admin and owner_id != current_user.id
     listing_title = listing.title_en
-    listing = crud_listing.remove_listing(db=db, id=id)
+    listing_resp = ListingRead.model_validate(listing)
+    crud_listing.remove_listing(db=db, id=id)
 
     # Recalculate shop's primary category after deletion
     try:
@@ -1465,7 +1466,7 @@ def delete_listing(
                 owner.id
             )
 
-    return listing
+    return listing_resp
 
 
 from app.crud import crud_wallet

@@ -241,14 +241,11 @@ const ListingsManagementPage = () => {
     }
   };
 
-  const handleDelete = async (id: number, permanent = false) => {
+  const handleDelete = async (id: number) => {
     setDeleting(id);
-    const msg = permanent
-      ? 'Permanently delete this product forever? This cannot be undone.'
-      : 'Delete this product? It will be hidden and recoverable for 30 days before permanent deletion.';
-    if (confirm(msg)) {
+    if (confirm('Permanently delete this product? This cannot be undone.')) {
       try {
-        await api.delete(`/admin/listings/${id}${permanent ? '?permanent=true' : ''}`).catch(() => null);
+        await api.delete(`/admin/listings/${id}?permanent=true`).catch(() => null);
         setDeleting(null);
         loadListings();
       } catch (error) {
@@ -761,10 +758,10 @@ const ListingsManagementPage = () => {
                               </button>
                             )}
                             <button
-                              onClick={() => handleDelete(listing.id, listing.status === 'deleted')}
+                              onClick={() => handleDelete(listing.id)}
                               disabled={deleting === listing.id}
                               className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/30 rounded transition-colors disabled:opacity-50"
-                              title={listing.status === 'deleted' ? 'Delete forever' : 'Delete (30-day recovery)'}
+                              title="Delete permanently"
                             >
                               {deleting === listing.id ? (
                                 <Loader className="w-4 h-4 text-red-600 dark:text-red-400 animate-spin" />
