@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, Mail, Lock, User as UserIcon, Phone, Loader2, RotateCw, Eye, EyeOff } from 'lucide-react';
 import { useAuthModal } from '../../store/useAuthModal';
 import { useAuthStore } from '../../store/useAuth';
@@ -20,6 +21,7 @@ const COUNTRY_CODES = [
 ];
 
 export const AuthModal: React.FC = () => {
+    const navigate = useNavigate();
     const { isOpen, mode, open, close } = useAuthModal();
     const { login: storeLogin } = useAuthStore();
 
@@ -372,7 +374,7 @@ export const AuthModal: React.FC = () => {
                                         <label className="text-xs font-bold text-gray-600 dark:text-neutral-300">Password</label>
                                         <button
                                             type="button"
-                                            onClick={() => { close(); window.location.href = '/reset-password'; }}
+                                            onClick={() => { close(); navigate('/reset-password'); }}
                                             className="text-xs font-bold text-orange-600 dark:text-orange-400 hover:underline"
                                         >
                                             Forgot Password?

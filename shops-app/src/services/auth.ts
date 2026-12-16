@@ -24,8 +24,8 @@ export const authService = {
         const url = this.getGoogleLoginUrl(returnPath);
         if (typeof window === 'undefined') return;
         if (isCapacitorApp()) {
-            // Open in system browser (Chrome/Safari) so Google OAuth works and deep-links back into the app
-            const opened = window.open(url, '_system');
+            // Open in external browser (Safari/Chrome) so Google OAuth works and deep-links back into the app
+            const opened = window.open(url, '_blank', 'noopener,noreferrer');
             if (!opened) {
                 window.location.href = url;
             }

@@ -50,7 +50,7 @@ function withQuery(pathname: string, search: string, hash: string): string {
     return `${pathname}${search || ''}${hash || ''}`;
 }
 
-function normalizePath(rawPathname: string): string {
+function normalizePath(rawPathname: string): string | null {
     let path = rawPathname.replace(/\/+/g, '/').replace(/\/+$/, '');
     if (!path) return '/';
     if (!path.startsWith('/')) path = `/${path}`;
@@ -58,6 +58,11 @@ function normalizePath(rawPathname: string): string {
     const segments = path.split('/').filter(Boolean);
     const first = segments[0] ?? '';
     const second = segments[1];
+
+    // Never treat backend API, static asset, or well-known URLs as in-app category routes
+    if (first === 'api' || first === 'assets' || first === '.well-known') {
+        return null;
+    }
 
     // Listing / product detail aliases used by web share links, backend
     // emails and push payloads all resolve to the app's /listing/:id route.
@@ -97,8 +102,10 @@ export function parseDeepLink(rawUrl: string): string | null {
     } catch {
         if (rawUrl.startsWith('/')) {
             const [pathPart, ...rest] = rawUrl.split('?');
+            const normalized = normalizePath(pathPart);
+            if (!normalized) return null;
             const query = rest.length ? `?${rest.join('?')}` : '';
-            return withQuery(normalizePath(pathPart), query, '');
+            return withQuery(normalized, query, '');
         }
         return null;
     }
@@ -107,7 +114,8 @@ export function parseDeepLink(rawUrl: string): string | null {
 
     if (DEEP_LINK_SCHEMES.includes(scheme)) {
         const combined = `/${url.hostname}${url.pathname}`;
-        return withQuery(normalizePath(combined || '/'), url.search, url.hash);
+        const normalized = normalizePath(combined || '/');
+        return normalized ? withQuery(normalized, url.search, url.hash) : null;
     }
 
     if (!DEEP_LINK_HOSTS.includes(url.hostname.toLowerCase())) {
@@ -116,7 +124,8 @@ export function parseDeepLink(rawUrl: string): string | null {
 
     // Support links that still carry the legacy `/app` prefix.
     const pathname = url.pathname.replace(/^\/app(?=\/)/, '');
-    return withQuery(normalizePath(pathname || '/'), url.search, url.hash);
+    const normalized = normalizePath(pathname || '/');
+    return normalized ? withQuery(normalized, url.search, url.hash) : null;
 }
 
 export function isDeepLink(url: string): boolean {

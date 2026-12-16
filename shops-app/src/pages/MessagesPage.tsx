@@ -1667,7 +1667,7 @@ function MessagesPageContent() {
                                     </div>
                                 ) : (
                                     /* Normal Chat Input Form */
-                                    <form onSubmit={handleSendMessage} className="flex items-center gap-1.5 bg-slate-50 dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 rounded-full px-3 py-1.5 focus-within:ring-2 focus-within:ring-sky-500 transition-all">
+                                    <form onSubmit={handleSendMessage} className="w-full max-w-full min-w-0 flex items-center gap-1 sm:gap-1.5 bg-slate-50 dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 rounded-full px-2 sm:px-3 py-1.5 focus-within:ring-2 focus-within:ring-sky-500 transition-all">
                                         {/* Hidden File Input for images */}
                                         <input 
                                             ref={fileInputRef} 
@@ -1681,7 +1681,7 @@ function MessagesPageContent() {
                                         <button
                                             type="button"
                                             onClick={() => setShowEmojiPicker((prev) => !prev)}
-                                            className={`p-1.5 transition-colors rounded-full ${
+                                            className={`p-1.5 shrink-0 transition-colors rounded-full ${
                                                 showEmojiPicker 
                                                     ? 'text-orange-500 bg-orange-50 dark:bg-orange-950/30' 
                                                     : 'text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200'
@@ -1696,7 +1696,7 @@ function MessagesPageContent() {
                                             type="button"
                                             onClick={() => (cameraService.isNative() ? handleNativePickPhoto() : fileInputRef.current?.click())}
                                             disabled={isUploadingImage}
-                                            className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
+                                            className="p-1.5 shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
                                             aria-label="Attach photo"
                                             title="Attach photo"
                                         >
@@ -1708,7 +1708,7 @@ function MessagesPageContent() {
                                                 type="button"
                                                 onClick={handleNativeCapturePhoto}
                                                 disabled={isUploadingImage}
-                                                className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
+                                                className="p-1.5 shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-neutral-200 transition-colors"
                                                 aria-label="Take photo"
                                                 title="Take photo"
                                             >
@@ -1723,7 +1723,7 @@ function MessagesPageContent() {
                                             value={inputText}
                                             onChange={handleInputChange}
                                             disabled={isSending || isUploadingImage}
-                                            className="flex-1 bg-transparent px-2 py-1 text-xs sm:text-sm font-semibold outline-none text-gray-900 dark:text-neutral-50 placeholder:text-gray-400 disabled:opacity-50"
+                                            className="min-w-0 w-full flex-1 bg-transparent px-1.5 sm:px-2 py-1 text-base sm:text-sm font-semibold outline-none text-gray-900 dark:text-neutral-50 placeholder:text-gray-400 disabled:opacity-50"
                                         />
 
                                         {/* Voice Record Button (when input is empty and no image selected) */}

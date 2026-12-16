@@ -570,26 +570,26 @@ const VerificationsPage = () => {
               )}
 
               {/* Modal actions */}
-              <div className="flex flex-wrap gap-3 pt-2 border-t border-slate-100 dark:border-neutral-800">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-neutral-800">
                 {selectedVerification.status === 'pending' && (
                   <>
                     <button
                       onClick={() => { handleApprove(selectedVerification.id); setSelectedVerification(null); }}
-                      className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                     >
-                      <CheckCircle className="w-4 h-4" /> Approve
+                      <CheckCircle className="w-4 h-4 shrink-0" /> Approve
                     </button>
                     <button
                       onClick={() => { handleReject(selectedVerification.id); setSelectedVerification(null); }}
-                      className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="h-10 px-4 bg-red-600 hover:bg-red-700 text-white text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                     >
-                      <XCircle className="w-4 h-4" /> Reject
+                      <XCircle className="w-4 h-4 shrink-0" /> Reject
                     </button>
                     <button
                       onClick={() => setShowInfoRequestBox(true)}
-                      className="flex-1 py-2.5 bg-sky-50 dark:bg-sky-950/30 hover:bg-sky-100 text-sky-700 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="h-10 px-4 bg-sky-50 dark:bg-sky-950/30 hover:bg-sky-100 text-sky-700 dark:text-sky-300 text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                     >
-                      <MessageCircleQuestion className="w-4 h-4" /> Request Info
+                      <MessageCircleQuestion className="w-4 h-4 shrink-0" /> Request Info
                     </button>
                   </>
                 )}
@@ -597,22 +597,22 @@ const VerificationsPage = () => {
                   <>
                     <button
                       onClick={() => { handleApprove(selectedVerification.id); setSelectedVerification(null); }}
-                      className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold transition-colors flex items-center justify-center gap-2"
+                      className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                     >
-                      <CheckCircle className="w-4 h-4" /> Approve Anyway
+                      <CheckCircle className="w-4 h-4 shrink-0" /> Approve Anyway
                     </button>
                     <button
                       disabled={actionBusy}
                       onClick={() => handleReverify(selectedVerification.id)}
-                      className="flex-1 py-2.5 bg-slate-100 dark:bg-neutral-900 hover:bg-gray-200 text-slate-700 dark:text-neutral-200 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="h-10 px-4 bg-slate-100 dark:bg-neutral-900 hover:bg-gray-200 text-slate-700 dark:text-neutral-200 text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
-                      <RotateCcw className="w-4 h-4" /> Re-verify
+                      <RotateCcw className="w-4 h-4 shrink-0" /> Re-verify
                     </button>
                   </>
                 )}
                 {selectedVerification.status === 'approved' && (
-                  <div className="flex-1 py-2.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 rounded-xl font-semibold text-center flex items-center justify-center gap-2">
-                    <CheckCircle className="w-4 h-4" /> Already Approved
+                  <div className="h-10 px-4 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-sm rounded-xl font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0">
+                    <CheckCircle className="w-4 h-4 shrink-0" /> Already Approved
                   </div>
                 )}
 
@@ -620,23 +620,23 @@ const VerificationsPage = () => {
                   <button
                     disabled={actionBusy}
                     onClick={() => handleReactivateSeller(selectedVerification.id)}
-                    className="flex-1 py-2.5 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="h-10 px-4 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
-                    <UserCheck className="w-4 h-4" /> Reactivate Seller
+                    <UserCheck className="w-4 h-4 shrink-0" /> Reactivate Seller
                   </button>
                 ) : (
                   <button
                     disabled={actionBusy}
                     onClick={() => handleSuspendSeller(selectedVerification.id)}
-                    className="flex-1 py-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-red-700 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="h-10 px-4 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-red-700 dark:text-red-300 text-sm rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
-                    <UserX className="w-4 h-4" /> Suspend Seller
+                    <UserX className="w-4 h-4 shrink-0" /> Suspend Seller
                   </button>
                 )}
 
                 <button
                   onClick={() => { setSelectedVerification(null); setShowInfoRequestBox(false); setInfoRequestText(''); }}
-                  className="flex-1 py-2.5 bg-slate-100 dark:bg-neutral-900 hover:bg-gray-200 text-slate-700 dark:text-neutral-200 rounded-xl font-semibold transition-colors"
+                  className="h-10 px-4 bg-slate-100 dark:bg-neutral-900 hover:bg-gray-200 text-slate-700 dark:text-neutral-200 text-sm rounded-xl font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
                   Close
                 </button>

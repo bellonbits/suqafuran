@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, Eye, Loader, ChevronLeft, ChevronRight, X, AlertCircle, Check, Image as ImageIcon, Package, Upload, Download } from 'lucide-react';
+import { Plus, Edit2, Trash2, Eye, Loader, ChevronLeft, ChevronRight, X, AlertCircle, Check, Image as ImageIcon, Package, Upload, Download, Power } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/services/api';
 import { makeShopSlug } from '@/services/listings';
@@ -620,6 +620,22 @@ export default function ShopsAdminPage() {
     }
   };
 
+  const [togglingShopId, setTogglingShopId] = useState<number | null>(null);
+  const handleToggleShopActive = async (shop: Shop) => {
+    const nextActive = !shop.is_active;
+    setTogglingShopId(shop.id);
+    setError('');
+    try {
+      await api.put(`/admin/shops/${shop.id}`, { is_active: nextActive });
+      setShops((prev) => prev.map((s) => (s.id === shop.id ? { ...s, is_active: nextActive } : s)));
+      setSuccess(`Shop "${shop.business_name || shop.full_name}" ${nextActive ? 'activated' : 'deactivated'}.`);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to update shop status');
+    } finally {
+      setTogglingShopId(null);
+    }
+  };
+
   if (loading && shops.length === 0) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -707,13 +723,20 @@ export default function ShopsAdminPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                          shop.is_active
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 text-green-800'
-                            : 'bg-rose-50 dark:bg-rose-950/30 text-red-800'
-                        }`}>
-                          {shop.is_active ? 'Active' : 'Inactive'}
-                        </span>
+                        <button
+                          type="button"
+                          disabled={togglingShopId === shop.id}
+                          onClick={() => handleToggleShopActive(shop)}
+                          title={shop.is_active ? 'Click to deactivate shop and hide its products' : 'Click to activate shop and show its products'}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                            shop.is_active
+                              ? 'bg-emerald-50 dark:bg-emerald-950/30 text-green-800 dark:text-emerald-300 hover:bg-emerald-100'
+                              : 'bg-rose-50 dark:bg-rose-950/30 text-red-800 dark:text-red-300 hover:bg-rose-100'
+                          }`}
+                        >
+                          <Power size={12} />
+                          {togglingShopId === shop.id ? 'Updating…' : shop.is_active ? 'Active' : 'Inactive'}
+                        </button>
                       </td>
                       <td className="px-6 py-4">
                         {shop.is_featured ? (
@@ -726,6 +749,19 @@ export default function ShopsAdminPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={togglingShopId === shop.id}
+                            onClick={() => handleToggleShopActive(shop)}
+                            className={`p-2 rounded transition-colors disabled:opacity-50 ${
+                              shop.is_active
+                                ? 'text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                                : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                            }`}
+                            title={shop.is_active ? 'Deactivate shop (hide products)' : 'Activate shop (show products)'}
+                          >
+                            <Power size={18} />
+                          </button>
                           <button
                             onClick={() => handleEditNameClick(shop)}
                             className="p-2 text-orange-600 hover:bg-orange-50 rounded"
