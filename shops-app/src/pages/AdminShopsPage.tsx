@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import {
   Loader, Store, Package, Search, ChevronDown, ChevronUp, Grid3x3,
   ExternalLink, MapPin, Mail, Phone, Calendar, Download, Upload, Settings,
-  X, AlertCircle, ImageIcon
+  X, AlertCircle, ImageIcon, Power
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { ADMIN_NAV_ITEMS } from '@/admin-dashboard/navigation';
@@ -37,6 +37,7 @@ const ShopsPage = () => {
   const [sortBy, setSortBy] = useState<'name' | 'listings' | 'active'>('listings');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [togglingShopId, setTogglingShopId] = useState<number | null>(null);
 
   // Add-listing form, shown below the expanded shop's listings table
   const [categories, setCategories] = useState<any[]>([]);
@@ -160,6 +161,7 @@ const ShopsPage = () => {
           email: shop.user?.email || '',
           phone: shop.user?.phone || '',
           verified: shop.status === 'approved',
+          is_active: shop.user?.is_active !== false,
           created_at: shop.created_at || new Date().toISOString(),
           listings,
           total_products: listings.length,
@@ -175,6 +177,25 @@ const ShopsPage = () => {
       setShops([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleShopActive = async (shop: any) => {
+    const nextActive = !shop.is_active;
+    setTogglingShopId(shop.user_id);
+    try {
+      await api.put(`/admin/shops/${shop.user_id}`, { is_active: nextActive });
+      setShops((prev) => {
+        const updated = prev.map((s) =>
+          s.user_id === shop.user_id ? { ...s, is_active: nextActive } : s
+        );
+        try { localStorage.setItem('admin_shops_cache', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Failed to update shop status');
+    } finally {
+      setTogglingShopId(null);
     }
   };
 
@@ -443,23 +464,48 @@ const ShopsPage = () => {
                       </td>
                       {/* Status */}
                       <td>
-                        <span className={`badge ${shop.verified ? 'badge-green' : 'badge-gray'}`}>
-                          <StatusDot active={shop.verified} />
-                          {shop.verified ? 'Verified' : 'Unverified'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`badge ${shop.verified ? 'badge-green' : 'badge-gray'}`}>
+                            <StatusDot active={shop.verified} />
+                            {shop.verified ? 'Verified' : 'Unverified'}
+                          </span>
+                          <span className={`badge ${shop.is_active !== false ? 'badge-green' : 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'}`}>
+                            {shop.is_active !== false ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
                       </td>
-                      {/* Expand */}
+                      {/* Expand & Shop Activation */}
                       <td className="text-right">
-                        <button
-                          onClick={() => toggleExpanded(shop.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-neutral-900 hover:bg-sky-50 dark:bg-sky-950/30 hover:text-sky-700 text-slate-600 dark:text-neutral-200 text-xs font-semibold transition-all"
-                        >
-                          {expandedShop === shop.id ? (
-                            <><ChevronUp className="w-3.5 h-3.5" /> Hide</>
-                          ) : (
-                            <><ExternalLink className="w-3.5 h-3.5" /> Listings</>
-                          )}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={togglingShopId === shop.user_id}
+                            onClick={() => handleToggleShopActive(shop)}
+                            title={shop.is_active !== false ? 'Deactivate shop and hide its products' : 'Activate shop and show its products'}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap disabled:opacity-50 ${
+                              shop.is_active !== false
+                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/30 dark:text-rose-300'
+                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:text-emerald-300'
+                            }`}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            {togglingShopId === shop.user_id
+                              ? 'Updating…'
+                              : shop.is_active !== false
+                              ? 'Deactivate'
+                              : 'Activate'}
+                          </button>
+                          <button
+                            onClick={() => toggleExpanded(shop.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-neutral-900 hover:bg-sky-50 dark:bg-sky-950/30 hover:text-sky-700 text-slate-600 dark:text-neutral-200 text-xs font-semibold transition-all"
+                          >
+                            {expandedShop === shop.id ? (
+                              <><ChevronUp className="w-3.5 h-3.5" /> Hide</>
+                            ) : (
+                              <><ExternalLink className="w-3.5 h-3.5" /> Listings</>
+                            )}
+                          </button>
+                        </div>
                       </td>
                     </tr>
 

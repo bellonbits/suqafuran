@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Search, Loader, Users, Lock, Unlock, Trash2, ShieldOff,
   ChevronLeft, ChevronRight, ToggleLeft, ToggleRight, Store,
-  ShieldCheck, ShieldAlert, UserCog, Filter,
+  ShieldCheck, ShieldAlert, UserCog, Filter, RotateCcw,
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { ADMIN_NAV_ITEMS } from '@/admin-dashboard/navigation';
@@ -24,6 +24,7 @@ interface User {
   email_verified: boolean;
   phone_verified: boolean;
   referral_code?: string | null;
+  deleted_at?: string | null;
   created_at: string;
 }
 
@@ -68,7 +69,7 @@ const UsersManagementPage = () => {
   const [totalMatching, setTotalMatching] = useState(0);
 
   const [userType, setUserType] = useState<'all' | 'buyer' | 'seller' | 'admin'>('all');
-  const [status, setStatus] = useState<'all' | 'active' | 'inactive' | 'suspended'>('all');
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive' | 'suspended' | 'deleted'>('all');
   const [verification, setVerification] = useState<'all' | 'verified' | 'unverified'>('all');
   const [location, setLocation] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -131,9 +132,17 @@ const UsersManagementPage = () => {
     refresh();
   };
 
-  const handleDeleteUser = async (userId: number) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
-    await api.delete(`/admin/users/${userId}`).catch(() => null);
+  const handleDeleteUser = async (userId: number, permanent = false) => {
+    const msg = permanent
+      ? 'Permanently delete this user and all their data forever? This cannot be undone.'
+      : 'Delete this user? They and their products will be hidden and recoverable for 30 days before permanent deletion.';
+    if (!confirm(msg)) return;
+    await api.delete(`/admin/users/${userId}${permanent ? '?permanent=true' : ''}`).catch(() => null);
+    refresh();
+  };
+
+  const handleRestoreUser = async (userId: number) => {
+    await api.post(`/admin/users/${userId}/restore`).catch(() => null);
     refresh();
   };
 
@@ -156,6 +165,18 @@ const UsersManagementPage = () => {
           <h2 className="text-2xl font-black text-slate-900 dark:text-white">Registered Signups</h2>
           <p className="text-sm text-slate-400 mt-0.5">Every registered account, filterable by type, status, verification, location, and date</p>
         </div>
+        <button
+          type="button"
+          onClick={() => { setStatus((s) => (s === 'deleted' ? 'all' : 'deleted')); setPage(0); }}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+            status === 'deleted'
+              ? 'bg-rose-600 text-white border-rose-600'
+              : 'bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-200 border-slate-200 dark:border-neutral-800 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+          }`}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          {status === 'deleted' ? 'Viewing Deleted (30d Recovery)' : 'Deleted Users (30d Recovery)'}
+        </button>
       </div>
 
       {/* Stat cards */}
@@ -216,6 +237,7 @@ const UsersManagementPage = () => {
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="suspended">Suspended</option>
+                <option value="deleted">Deleted (30d Recovery)</option>
               </select>
             </div>
             <div>
@@ -333,33 +355,54 @@ const UsersManagementPage = () => {
                       </td>
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleToggleStatus(user.id, user.is_active)}
-                            title={user.is_active ? 'Deactivate' : 'Activate'}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              user.is_active
-                                ? 'text-red-400 hover:bg-red-50 hover:text-red-600'
-                                : 'text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
-                            }`}
-                          >
-                            {user.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
-                          </button>
-                          <button
-                            onClick={() => handleToggleSuspend(user.id, user.is_suspended)}
-                            title={user.is_suspended ? 'Lift suspension' : 'Suspend'}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              user.is_suspended ? 'text-emerald-500 hover:bg-emerald-50' : 'text-amber-500 hover:bg-amber-50'
-                            }`}
-                          >
-                            {user.is_suspended ? <ShieldCheck className="w-4 h-4" /> : <ShieldOff className="w-4 h-4" />}
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUser(user.id)}
-                            title="Delete user"
-                            className="p-1.5 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {user.deleted_at ? (
+                            <>
+                              <button
+                                onClick={() => handleRestoreUser(user.id)}
+                                title="Restore user (within 30-day window)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold transition-colors"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" /> Restore
+                              </button>
+                              <button
+                                onClick={() => handleDeleteUser(user.id, true)}
+                                title="Permanently delete user forever"
+                                className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => handleToggleStatus(user.id, user.is_active)}
+                                title={user.is_active ? 'Deactivate' : 'Activate'}
+                                className={`p-1.5 rounded-lg transition-colors ${
+                                  user.is_active
+                                    ? 'text-red-400 hover:bg-red-50 hover:text-red-600'
+                                    : 'text-emerald-500 hover:bg-emerald-50 hover:text-emerald-700'
+                                }`}
+                              >
+                                {user.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+                              </button>
+                              <button
+                                onClick={() => handleToggleSuspend(user.id, user.is_suspended)}
+                                title={user.is_suspended ? 'Lift suspension' : 'Suspend'}
+                                className={`p-1.5 rounded-lg transition-colors ${
+                                  user.is_suspended ? 'text-emerald-500 hover:bg-emerald-50' : 'text-amber-500 hover:bg-amber-50'
+                                }`}
+                              >
+                                {user.is_suspended ? <ShieldCheck className="w-4 h-4" /> : <ShieldOff className="w-4 h-4" />}
+                              </button>
+                              <button
+                                onClick={() => handleDeleteUser(user.id, false)}
+                                title="Delete user (30-day recovery)"
+                                className="p-1.5 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

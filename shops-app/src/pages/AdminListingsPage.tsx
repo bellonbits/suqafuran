@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Loader, ChevronLeft, Eye, Trash2, Edit2, X, ChevronDown, Download, Upload, ImageOff, Check, XCircle, AlertCircle, Box, CheckCircle2, Clock, Ban, Star, PackageCheck } from 'lucide-react';
+import { Search, Loader, ChevronLeft, Eye, Trash2, Edit2, X, ChevronDown, Download, Upload, ImageOff, Check, XCircle, AlertCircle, Box, CheckCircle2, Clock, Ban, Star, PackageCheck, RotateCcw } from 'lucide-react';
 import api from '@/services/api';
 import Papa from 'papaparse';
 import { DashboardLayout } from '@/components/DashboardLayout';
@@ -241,11 +241,14 @@ const ListingsManagementPage = () => {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: number, permanent = false) => {
     setDeleting(id);
-    if (confirm('Are you sure you want to delete this listing?')) {
+    const msg = permanent
+      ? 'Permanently delete this product forever? This cannot be undone.'
+      : 'Delete this product? It will be hidden and recoverable for 30 days before permanent deletion.';
+    if (confirm(msg)) {
       try {
-        await api.delete(`/listings/${id}`).catch(() => null);
+        await api.delete(`/admin/listings/${id}${permanent ? '?permanent=true' : ''}`).catch(() => null);
         setDeleting(null);
         loadListings();
       } catch (error) {
@@ -254,6 +257,16 @@ const ListingsManagementPage = () => {
       }
     } else {
       setDeleting(null);
+    }
+  };
+
+  const handleRestore = async (id: number) => {
+    setBusyActionId(id);
+    try {
+      await api.post(`/admin/listings/${id}/restore`).catch(() => null);
+      loadListings();
+    } finally {
+      setBusyActionId(null);
     }
   };
 
@@ -728,19 +741,30 @@ const ListingsManagementPage = () => {
                             >
                               <Star className={`w-4 h-4 ${(listing.boost_level || 0) > 0 ? 'text-amber-500 fill-amber-500' : 'text-amber-500'}`} />
                             </button>
+                            {listing.status === 'deleted' ? (
+                              <button
+                                onClick={() => handleRestore(listing.id)}
+                                disabled={busyActionId === listing.id}
+                                className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded transition-colors disabled:opacity-50"
+                                title="Restore product (30-day recovery)"
+                              >
+                                <RotateCcw className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleSuspend(listing)}
+                                disabled={busyActionId === listing.id}
+                                className="p-1.5 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded transition-colors disabled:opacity-50"
+                                title={listing.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                              >
+                                <Ban className={`w-4 h-4 ${listing.status === 'suspended' ? 'text-slate-400' : 'text-slate-600 dark:text-neutral-300'}`} />
+                              </button>
+                            )}
                             <button
-                              onClick={() => handleSuspend(listing)}
-                              disabled={busyActionId === listing.id}
-                              className="p-1.5 hover:bg-slate-100 dark:hover:bg-neutral-800 rounded transition-colors disabled:opacity-50"
-                              title={listing.status === 'suspended' ? 'Reactivate' : 'Suspend'}
-                            >
-                              <Ban className={`w-4 h-4 ${listing.status === 'suspended' ? 'text-slate-400' : 'text-slate-600 dark:text-neutral-300'}`} />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(listing.id)}
+                              onClick={() => handleDelete(listing.id, listing.status === 'deleted')}
                               disabled={deleting === listing.id}
                               className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/30 rounded transition-colors disabled:opacity-50"
-                              title="Delete"
+                              title={listing.status === 'deleted' ? 'Delete forever' : 'Delete (30-day recovery)'}
                             >
                               {deleting === listing.id ? (
                                 <Loader className="w-4 h-4 text-red-600 dark:text-red-400 animate-spin" />
