@@ -225,8 +225,59 @@ def permanently_delete_user_cascade(db: Session, user: User, admin_id: Optional[
         "DELETE FROM business WHERE owner_id = :uid",
         "DELETE FROM cartitem WHERE cart_id IN (SELECT id FROM cart WHERE user_id = :uid)",
         "DELETE FROM cart WHERE user_id = :uid",
+        "DELETE FROM campaign_send_log WHERE user_id = :uid OR shop_id = :uid",
+        "DELETE FROM email_unsubscribe_log WHERE user_id = :uid",
+        "DELETE FROM user_email_preferences WHERE user_id = :uid",
+        "DELETE FROM user_marketing_profile WHERE user_id = :uid",
+        "DELETE FROM attribution_notification_preference WHERE user_id = :uid",
+        "DELETE FROM sale_attribution_audit WHERE actor_id = :uid OR attribution_id IN (SELECT id FROM sale_attribution WHERE seller_id = :uid OR buyer_id = :uid)",
+        "DELETE FROM fraud_flag WHERE seller_id = :uid OR buyer_id = :uid OR reviewed_by = :uid",
+        "DELETE FROM sale_attribution WHERE seller_id = :uid OR buyer_id = :uid",
+        "DELETE FROM lead WHERE seller_id = :uid OR buyer_id = :uid",
+        "DELETE FROM conversation_message WHERE sender_id = :uid",
+        "DELETE FROM conversation WHERE seller_id = :uid OR customer_id = :uid",
+        "DELETE FROM checkout_receipt WHERE buyer_id = :uid OR seller_id = :uid",
+        "DELETE FROM notification_preferences WHERE user_id = :uid",
+        "DELETE FROM saved_search WHERE user_id = :uid",
+        "DELETE FROM saved_address WHERE user_id = :uid",
+        "DELETE FROM price_alert WHERE user_id = :uid",
+        "DELETE FROM delivery_zone WHERE seller_id = :uid",
+        "DELETE FROM seller_report WHERE seller_id = :uid",
+        "DELETE FROM user_report WHERE reporter_id = :uid",
+        "DELETE FROM conversion_funnel WHERE user_id = :uid",
+        "DELETE FROM analytics_event WHERE user_id = :uid",
+        "DELETE FROM user_session WHERE user_id = :uid",
     ):
         _exec_savepoint(db, sql, {"uid": user_id})
+
+    # Catch-all for any remaining PostgreSQL FK constraints referencing "user"
+    # (e.g., marketing, analytics, subscription, or newly added tables).
+    try:
+        bind = db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            fk_rows = db.exec(
+                text(
+                    """
+                    SELECT c.relname AS table_name, a.attname AS column_name, a.attnotnull AS is_not_null
+                    FROM pg_constraint con
+                    JOIN pg_class c ON c.oid = con.conrelid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY(con.conkey)
+                    WHERE con.contype = 'f'
+                      AND n.nspname = 'public'
+                      AND con.confrelid = '"user"'::regclass
+                    """
+                )
+            ).all()
+            for table_name, column_name, is_not_null in fk_rows:
+                tbl = f'"{table_name}"'
+                col = f'"{column_name}"'
+                if not is_not_null:
+                    _exec_savepoint(db, f"UPDATE {tbl} SET {col} = NULL WHERE {col} = :uid", {"uid": user_id})
+                else:
+                    _exec_savepoint(db, f"DELETE FROM {tbl} WHERE {col} = :uid", {"uid": user_id})
+    except Exception:
+        pass
 
     # Delete via SQL instead of db.delete(user) so SQLAlchemy doesn't lazy-load
     # optional/unmigrated relationship tables like `cart` during presort_deletes.
