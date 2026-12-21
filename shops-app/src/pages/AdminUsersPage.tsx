@@ -329,8 +329,8 @@ const UsersManagementPage = () => {
                         <span className="text-gray-600 dark:text-neutral-300 text-sm font-mono">{user.phone || '—'}</span>
                       </td>
                       <td>
-                        <span className={`badge ${user.is_admin ? 'badge-blue' : user.business_name ? 'badge-purple' : 'badge-gray'}`}>
-                          {user.is_admin ? 'Admin' : user.business_name ? 'Seller' : 'Buyer'}
+                        <span className={`badge ${user.is_admin ? 'badge-blue' : (user.business_name || user.is_verified) ? 'badge-purple' : 'badge-gray'}`}>
+                          {user.is_admin ? 'Admin' : (user.business_name || user.is_verified) ? 'Seller' : 'Buyer'}
                         </span>
                       </td>
                       <td>
@@ -492,7 +492,7 @@ const UsersManagementPage = () => {
                             </div>
                             <div className="min-w-0">
                               <p className="font-semibold text-slate-900 dark:text-white truncate">{du.full_name || '—'}</p>
-                              <p className="text-xs text-slate-400 truncate">{du.business_name || 'Buyer'}</p>
+                              <p className="text-xs text-slate-400 truncate">{du.business_name || (du.is_verified ? 'Seller' : 'Buyer')}</p>
                             </div>
                           </div>
                         </td>

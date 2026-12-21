@@ -178,7 +178,7 @@ def read_admin_stats(
     active_users = db.exec(select(func.count(User.id)).where(not_deleted, User.is_active == True)).one()  # noqa: E712
     suspended_accounts = db.exec(select(func.count(User.id)).where(not_deleted, User.is_suspended == True)).one()  # noqa: E712
 
-    is_seller = User.business_name.isnot(None)
+    is_seller = _seller_condition()
     active_sellers = db.exec(select(func.count(User.id)).where(not_deleted, is_seller, User.is_active == True)).one()  # noqa: E712
     active_buyers = max(active_users - active_sellers, 0)
     verified_sellers = db.exec(select(func.count(User.id)).where(not_deleted, is_seller, User.is_verified == True)).one()  # noqa: E712
@@ -329,6 +329,29 @@ def moderate_listing(
     return listing
 
 
+def _seller_condition():
+    """A user is a seller if they have a business_name, are verified, or own a listing."""
+    from sqlmodel import or_
+    seller_owner_ids = select(Listing.owner_id).distinct()
+    return or_(
+        User.business_name.isnot(None),
+        User.is_verified == True,  # noqa: E712
+        User.id.in_(seller_owner_ids),
+    )
+
+
+def _buyer_condition():
+    """A user is a buyer if they are not admin, have no business_name, are not verified, and own no listings."""
+    from sqlmodel import and_
+    seller_owner_ids = select(Listing.owner_id).distinct()
+    return and_(
+        User.is_admin == False,  # noqa: E712
+        User.business_name.is_(None),
+        User.is_verified == False,  # noqa: E712
+        ~User.id.in_(seller_owner_ids),
+    )
+
+
 def _apply_registered_signups_filters(
     statement,
     *,
@@ -356,9 +379,9 @@ def _apply_registered_signups_filters(
             )
         )
     if user_type == "seller":
-        statement = statement.where(User.business_name.isnot(None))
+        statement = statement.where(_seller_condition())
     elif user_type == "buyer":
-        statement = statement.where(User.business_name.is_(None), User.is_admin == False)  # noqa: E712
+        statement = statement.where(_buyer_condition())
     elif user_type == "admin":
         statement = statement.where(User.is_admin == True)  # noqa: E712
     if status == "deleted":
@@ -445,8 +468,8 @@ def get_signup_stats(
     """Breakdown counts for the Registered Signups summary cards."""
     not_deleted = User.deleted_at.is_(None)
     total = db.exec(select(func.count(User.id)).where(not_deleted)).one()
-    buyers = db.exec(select(func.count(User.id)).where(not_deleted, User.business_name.is_(None), User.is_admin == False)).one()  # noqa: E712
-    sellers = db.exec(select(func.count(User.id)).where(not_deleted, User.business_name.isnot(None))).one()
+    buyers = db.exec(select(func.count(User.id)).where(not_deleted, _buyer_condition())).one()
+    sellers = db.exec(select(func.count(User.id)).where(not_deleted, _seller_condition())).one()
     admins = db.exec(select(func.count(User.id)).where(not_deleted, User.is_admin == True)).one()  # noqa: E712
     verified = db.exec(select(func.count(User.id)).where(not_deleted, User.is_verified == True)).one()  # noqa: E712
     unverified = db.exec(select(func.count(User.id)).where(not_deleted, User.is_verified == False)).one()  # noqa: E712
@@ -1814,7 +1837,7 @@ def get_shop_stats(
     """Counts for the Shop Management summary cards -- every seller
     (business_name set), not just the verified+active+has-listings subset
     GET /shops itself is scoped to."""
-    is_seller = User.business_name.isnot(None)
+    is_seller = _seller_condition()
     total = db.exec(select(func.count(User.id)).where(is_seller)).one()
     active = db.exec(select(func.count(User.id)).where(is_seller, User.is_active == True, User.is_suspended == False)).one()  # noqa: E712
     pending = db.exec(select(func.count(User.id)).where(is_seller, User.is_verified == False)).one()  # noqa: E712
@@ -1842,9 +1865,9 @@ def get_shops_directory(
     from sqlmodel import func as _func
     from app.models.follow import Follow
 
-    query = select(User).where(User.business_name.isnot(None))
+    query = select(User).where(_seller_condition())
     if search:
-        query = query.where(User.business_name.ilike(f"%{search}%"))
+        query = query.where(or_(User.business_name.ilike(f"%{search}%"), User.full_name.ilike(f"%{search}%")))
     if status == "active":
         query = query.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
     elif status == "pending":
