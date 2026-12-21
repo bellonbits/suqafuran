@@ -11,7 +11,7 @@ export const authService = {
     getGoogleLoginUrl(returnPath?: string): string {
         if (typeof window !== 'undefined' && returnPath) {
             try {
-                sessionStorage.setItem('suqafuran_auth_return_to', returnPath);
+                localStorage.setItem('suqafuran_auth_return_to', returnPath);
             } catch {
                 // Ignore storage errors
             }
