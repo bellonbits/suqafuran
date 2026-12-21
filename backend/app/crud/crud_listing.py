@@ -23,6 +23,7 @@ def get_listings(
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
     status: Optional[str] = None,
+    approved_only: bool = False,
 ) -> List[Listing]:
     from app.models.user import User
     statement = (
@@ -78,7 +79,13 @@ def get_listings(
         statement = statement.where(Listing.price >= min_price)
     if max_price is not None:
         statement = statement.where(Listing.price <= max_price)
-    if status is not None:
+    if approved_only:
+        statement = statement.where(
+            Listing.status == "active",
+            Listing.approval_status == "approved",
+            Listing.moderation_status == "approved",
+        )
+    elif status is not None:
         statement = statement.where(Listing.status == status)
     else:
         statement = statement.where(Listing.status != "deleted")

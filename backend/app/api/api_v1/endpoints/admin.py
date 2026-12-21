@@ -298,6 +298,15 @@ def moderate_listing(
     db.commit()
     db.refresh(listing)
 
+    try:
+        from app.services.cache_service import cache
+        cache.delete_pattern("shops:*")
+        cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
+    except Exception:
+        pass
+
     # Push notification to listing owner
     from app.utils.push import send_push_to_user
     if approve:

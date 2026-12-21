@@ -223,6 +223,8 @@ def read_categories(
             FROM listing l
             JOIN "user" u ON u.id = l.owner_id
             WHERE l.status = 'active'
+              AND l.approval_status = 'approved'
+              AND l.moderation_status = 'approved'
               AND u.is_suspended = false
               AND u.is_active = true
             GROUP BY l.category_id
@@ -608,7 +610,6 @@ def _listings_fully_loaded(listings: List[ListingRead]) -> bool:
 
 
 @router.get("/", response_model=List[ListingRead])
-@cache.cached(prefix="listings", ttl=60, should_cache=_listings_fully_loaded)
 def read_listings(
     db: Session = Depends(deps.get_db),
     skip: int = 0,
@@ -629,12 +630,34 @@ def read_listings(
     category_id can be either a numeric ID or a category slug (e.g., 'animals')
     approval_status can be: pending, approved, rejected (admin/agent only)
     """
+    import hashlib
+    import json
+
+    is_staff = bool(current_user and (current_user.is_admin or current_user.is_agent))
+    cache_key = None
+    if not is_staff:
+        cache_params = {
+            "skip": skip,
+            "limit": limit,
+            "category_id": category_id,
+            "owner_id": owner_id,
+            "q": q,
+            "location": location,
+            "attrs": attrs,
+            "min_price": min_price,
+            "max_price": max_price,
+        }
+        key_hash = hashlib.md5(json.dumps(cache_params, sort_keys=True, default=str).encode()).hexdigest()
+        cache_key = f"cache:listings:{key_hash}"
+        cached_value = cache.get(cache_key)
+        if cached_value is not None:
+            return cached_value
+
     attributes = None
     if attrs:
-        import json
         try:
             attributes = json.loads(attrs)
-        except:
+        except Exception:
             pass
 
     # Resolve category_id if it's a slug
@@ -651,14 +674,10 @@ def read_listings(
                 # silently dropping the filter and returning everything.
                 return []
 
-    # Security: Only admins/agents can filter by approval status or see non-active statuses
-    effective_status = status
-    effective_approval_status = approval_status
-    if not current_user or not (current_user.is_admin or current_user.is_agent):
-        effective_status = "active"
-        effective_approval_status = None  # Regular users can't filter by approval status
+    # Security: Only admins/agents can filter by approval status or see non-approved/pending listings
+    effective_status = status if is_staff else "active"
+    effective_approval_status = approval_status if is_staff else None
 
-    # If approval_status filter is requested, apply additional filtering
     listings = crud_listing.get_listings(
         db,
         skip=skip,
@@ -666,6 +685,7 @@ def read_listings(
         category_id=resolved_category_id,
         search=q,
         status=effective_status,
+        approved_only=not is_staff,
         location=location,
         attributes=attributes,
         owner_id=owner_id,
@@ -674,16 +694,9 @@ def read_listings(
     )
 
     # Additional approval_status filtering for admins/agents
-    if effective_approval_status and (current_user and (current_user.is_admin or current_user.is_agent)):
+    if effective_approval_status and is_staff:
         listings = [l for l in listings if l.approval_status == effective_approval_status]
 
-    # Convert to the read schema here (rather than relying on response_model to do it
-    # after the fact) so the cache decorator stores/replays the same shape. `owner` is
-    # a SQLAlchemy Relationship() on the raw Listing table model, not a Pydantic field,
-    # so jsonable_encoder silently drops it when caching raw ORM objects — every cache
-    # *write* was correct in memory but lost `owner` on serialization, then every cache
-    # *hit* served it back as null. ListingRead declares `owner` as a real field, so
-    # encoding it (for cache storage) round-trips correctly.
     reads = []
     for l in listings:
         lr = ListingRead.model_validate(l)
@@ -691,6 +704,9 @@ def read_listings(
             lr.owner.phone = None
             lr.owner.email = None
         reads.append(lr)
+
+    if cache_key and _listings_fully_loaded(reads):
+        cache.set(cache_key, reads, ttl=60)
     return reads
 
 
@@ -1032,6 +1048,8 @@ def get_public_shops(
                        MAX(l.created_at) as latest_listing
                 FROM listing l
                 WHERE l.status = 'active'
+                  AND l.approval_status = 'approved'
+                  AND l.moderation_status = 'approved'
                 GROUP BY l.owner_id
             )
             SELECT u.id,
@@ -1172,7 +1190,12 @@ def get_shop_by_slug(
         # Count listings
         from sqlalchemy import func
         listing_count = db.exec(
-            select(func.count(Listing.id)).where(Listing.owner_id == user.id, Listing.status == "active")
+            select(func.count(Listing.id)).where(
+                Listing.owner_id == user.id,
+                Listing.status == "active",
+                Listing.approval_status == "approved",
+                Listing.moderation_status == "approved",
+            )
         ).one()
 
         shop_name = user.business_name or user.full_name or f"shop{user.id}"
@@ -1259,10 +1282,12 @@ def read_listing(
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
 
-    is_approved_or_sold = (
-        (listing.status == "active" and getattr(listing, "approval_status", "approved") == "approved")
-        or bool(listing.is_sold)
-        or listing.status == "sold"
+    is_approved = (
+        getattr(listing, "approval_status", None) == "approved"
+        and getattr(listing, "moderation_status", None) == "approved"
+    )
+    is_approved_or_sold = is_approved and (
+        listing.status == "active" or bool(listing.is_sold) or listing.status == "sold"
     )
     is_owner_or_staff = bool(
         current_user and (
@@ -1349,6 +1374,8 @@ def update_listing(
         # Clear all shop-related caches
         cache.delete_pattern("shops:*")
         cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
     except Exception:
         pass  # Never fail request due to category update
 
@@ -1415,6 +1442,8 @@ async def patch_listing(
         # Clear all shop-related caches
         cache.delete_pattern("shops:*")
         cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
     except Exception:
         pass  # Never fail request due to category update
 
@@ -1450,6 +1479,8 @@ def delete_listing(
         # Clear all shop-related caches
         cache.delete_pattern("shops:*")
         cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
     except Exception:
         pass  # Never fail request due to category update
 
@@ -1694,6 +1725,8 @@ async def approve_listing(
         update_shop_primary_category(db, listing.owner_id)
         cache.delete_pattern("shops:*")
         cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
     except Exception:
         pass
 
@@ -1797,6 +1830,8 @@ async def reject_listing(
         update_shop_primary_category(db, listing.owner_id)
         cache.delete_pattern("shops:*")
         cache.delete_pattern("public_shops:*")
+        cache.delete_pattern("cache:listings:*")
+        cache.delete_pattern("cache:categories:*")
     except Exception:
         pass
 
