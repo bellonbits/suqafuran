@@ -1867,7 +1867,19 @@ def get_shops_directory(
 
     query = select(User).where(_seller_condition())
     if search:
-        query = query.where(or_(User.business_name.ilike(f"%{search}%"), User.full_name.ilike(f"%{search}%")))
+        clean_search = "".join(c for c in search.lower() if c.isalnum())
+        search_filters = [
+            User.business_name.ilike(f"%{search}%"),
+            User.full_name.ilike(f"%{search}%"),
+            User.email.ilike(f"%{search}%"),
+            User.phone.ilike(f"%{search}%"),
+        ]
+        if clean_search:
+            search_filters.extend([
+                _func.replace(_func.lower(_func.coalesce(User.business_name, "")), " ", "").ilike(f"%{clean_search}%"),
+                _func.replace(_func.lower(_func.coalesce(User.full_name, "")), " ", "").ilike(f"%{clean_search}%"),
+            ])
+        query = query.where(or_(*search_filters))
     if status == "active":
         query = query.where(User.is_active == True, User.is_suspended == False)  # noqa: E712
     elif status == "pending":

@@ -120,23 +120,31 @@ export default function ShopsAdminPage() {
   const [bulkImporting, setBulkImporting] = useState(false);
   const [bulkParseError, setBulkParseError] = useState('');
 
-  // Sort shops alphabetically by business_name
+  // Sort shops alphabetically by business_name (or full_name fallback)
   const sortedShops = [...shops].sort((a, b) =>
-    a.business_name.localeCompare(b.business_name)
+    (a.business_name || a.full_name || '').localeCompare(b.business_name || b.full_name || '')
   );
 
-  // Filter shops: only show shops WITH listings (ads), and apply search filter
+  // Filter shops by name, owner, email, phone, or slug-normalized form
   const filteredShops = sortedShops.filter((shop) => {
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    const normQuery = query.replace(/[^a-z0-9]/g, '');
+    const bName = (shop.business_name || '').toLowerCase();
+    const fName = (shop.full_name || '').toLowerCase();
+    const email = (shop.email || '').toLowerCase();
+    const phone = (shop.phone || '').toLowerCase();
 
-    // Must match search query
-    const matchesSearch =
-      shop.business_name.toLowerCase().includes(query) ||
-      shop.full_name.toLowerCase().includes(query) ||
-      shop.email.toLowerCase().includes(query);
-
-    // Only return shops that have listings (has ads)
-    return matchesSearch;
+    return (
+      bName.includes(query) ||
+      fName.includes(query) ||
+      email.includes(query) ||
+      phone.includes(query) ||
+      (normQuery.length > 0 && (
+        bName.replace(/[^a-z0-9]/g, '').includes(normQuery) ||
+        fName.replace(/[^a-z0-9]/g, '').includes(normQuery)
+      ))
+    );
   });
 
   useEffect(() => {
@@ -163,7 +171,7 @@ export default function ShopsAdminPage() {
         params: {
           search: searchQuery,
           skip: (page - 1) * itemsPerPage,
-          limit: itemsPerPage,
+          limit: 500,
         },
       });console.log(`✅ Response status: ${response.status}`);
       console.log(`✅ Response data type: ${typeof response.data}`);
