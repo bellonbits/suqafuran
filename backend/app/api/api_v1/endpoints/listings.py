@@ -1165,24 +1165,57 @@ def get_shop_by_slug(
     Get a single shop by ID or slug, including logo_url and verified status.
     """
     try:
+        import unicodedata as _ud
+        from sqlalchemy import or_
+
+        def _normalize_slug(val: Optional[str]) -> str:
+            if not val:
+                return ""
+            norm = _ud.normalize("NFKD", val).encode("ascii", "ignore").decode("ascii")
+            return "".join(c for c in norm.lower() if c.isalnum())
+
         user = None
-        # Check if slug is a numeric user ID -- only expose accounts that are
-        # actually shops (business_name set), never arbitrary user records,
-        # since this endpoint is public and unauthenticated.
+        # Check if slug is a numeric user ID -- only expose active seller/shop
+        # accounts, never arbitrary buyer-only user records.
         if slug.isdigit():
             candidate = db.get(User, int(slug))
-            if candidate and candidate.business_name:
-                user = candidate
+            if candidate and candidate.is_active and not candidate.is_suspended:
+                has_listing = db.exec(select(Listing.id).where(Listing.owner_id == candidate.id)).first()
+                if candidate.business_name or has_listing:
+                    user = candidate
 
-        # If not found by ID, or slug is text, find by business name/slug match
+        # If not found by ID, or slug is text, find by business name, full name, or Business.slug
         if not user:
-            clean_slug = slug.lower().strip().replace('-', '').replace('_', '').replace(' ', '')
-            all_users = db.exec(select(User).where(User.business_name.isnot(None))).all()
-            for u in all_users:
-                u_name = (u.business_name or u.full_name or '').lower().strip().replace('-', '').replace('_', '').replace(' ', '')
-                if u_name == clean_slug or str(u.id) == slug:
-                    user = u
-                    break
+            clean_slug = _normalize_slug(slug)
+            if clean_slug:
+                from app.models.business import Business
+                biz = db.exec(select(Business).where(Business.slug == slug, Business.is_active == True)).first()
+                if biz:
+                    candidate = db.get(User, biz.owner_id)
+                    if candidate and candidate.is_active and not candidate.is_suspended:
+                        user = candidate
+
+            if not user and clean_slug:
+                seller_owner_ids = select(Listing.owner_id).distinct()
+                all_users = db.exec(
+                    select(User).where(
+                        User.is_active == True,
+                        User.is_suspended == False,
+                        or_(
+                            User.business_name.isnot(None),
+                            User.id.in_(seller_owner_ids),
+                        ),
+                    )
+                ).all()
+                for u in all_users:
+                    if (
+                        _normalize_slug(u.business_name) == clean_slug
+                        or _normalize_slug(u.full_name) == clean_slug
+                        or f"shop{u.id}" == clean_slug
+                        or str(u.id) == slug
+                    ):
+                        user = u
+                        break
 
         if not user:
             raise HTTPException(status_code=404, detail="Shop not found")
