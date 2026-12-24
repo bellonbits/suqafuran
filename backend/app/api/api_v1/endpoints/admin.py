@@ -2466,6 +2466,50 @@ def update_listing_report_status(
     return {"id": report_id, "status": update.status}
 
 
+def _sync_unlinked_message_conversations(db: Session) -> None:
+    """Ensure every buyer<->seller Message thread has a Conversation record so Admin Messages shows all chats."""
+    from sqlalchemy import and_, or_
+    unlinked = db.exec(
+        select(Message).where(Message.conversation_id.is_(None)).order_by(Message.created_at.asc()).limit(500)
+    ).all()
+    if not unlinked:
+        return
+
+    for m in unlinked:
+        u1, u2 = sorted([m.sender_id, m.receiver_id])
+        conv = db.exec(
+            select(Conversation).where(
+                or_(
+                    and_(Conversation.buyer_id == u1, Conversation.seller_id == u2),
+                    and_(Conversation.buyer_id == u2, Conversation.seller_id == u1),
+                )
+            )
+        ).first()
+        if not conv:
+            listing = db.get(Listing, m.listing_id) if m.listing_id else None
+            seller_id = listing.owner_id if listing and listing.owner_id in (u1, u2) else u2
+            buyer_id = u1 if seller_id == u2 else u2
+            conv = Conversation(
+                buyer_id=buyer_id,
+                seller_id=seller_id,
+                listing_id=m.listing_id,
+                status="active",
+                last_message_preview=(m.content or "")[:120],
+                last_message_at=m.created_at,
+                message_count=0,
+            )
+            db.add(conv)
+            db.flush()
+        m.conversation_id = conv.id
+        conv.message_count = (conv.message_count or 0) + 1
+        if not conv.last_message_at or (m.created_at and m.created_at >= conv.last_message_at):
+            conv.last_message_at = m.created_at
+            conv.last_message_preview = (m.content or "")[:120]
+        db.add(m)
+        db.add(conv)
+    db.commit()
+
+
 def _conversation_summary(db: Session, conv: "Conversation") -> dict:
     buyer = db.get(User, conv.buyer_id)
     seller = db.get(User, conv.seller_id)
@@ -2494,6 +2538,8 @@ def get_conversation_stats(
     """Summary cards for the admin Messages panel."""
     from datetime import datetime, timedelta
     from app.models.report import ListingReport
+
+    _sync_unlinked_message_conversations(db)
 
     today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -2539,6 +2585,8 @@ def list_conversations(
     admins can never send as either party).
     """
     from datetime import datetime, timedelta
+
+    _sync_unlinked_message_conversations(db)
 
     query = select(Conversation)
     if status:
@@ -2601,8 +2649,18 @@ def get_conversation_detail(
     seller = db.get(User, conversation.seller_id)
     listing = db.get(Listing, conversation.listing_id) if conversation.listing_id else None
 
+    from sqlmodel import or_, and_
+
     messages = db.exec(
-        select(Message).where(Message.conversation_id == conversation_id).order_by(Message.created_at)
+        select(Message)
+        .where(
+            or_(
+                Message.conversation_id == conversation_id,
+                and_(Message.sender_id == conversation.buyer_id, Message.receiver_id == conversation.seller_id),
+                and_(Message.sender_id == conversation.seller_id, Message.receiver_id == conversation.buyer_id),
+            )
+        )
+        .order_by(Message.created_at)
     ).all()
 
     db.add(AuditLog(
