@@ -128,6 +128,9 @@ def _build_live_feed_item(
 def extract_request_context(request: Request) -> Tuple[GeoInfo, str, str, str, bool]:
     geo = extract_geo_from_request(request)
     device_type, os_name, browser_name, is_bot = parse_user_agent(request.headers.get("user-agent"))
+    if not is_bot:
+        from app.modules.analytics.geoip import is_suspicious_request
+        is_bot = is_suspicious_request(request)
     return geo, device_type, os_name, browser_name, is_bot
 
 

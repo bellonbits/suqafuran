@@ -75,7 +75,11 @@ CF_RAY_PATTERN = re.compile(r"^[0-9a-fA-F]{16}-[A-Z]{3}$")
 
 BOT_UA_PATTERN = re.compile(
     r"(bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|"
-    r"headlesschrome|phantomjs|python-requests|curl/|wget/|scrapy|ahrefs|semrush|uptime|pingdom|datadog)",
+    r"headlesschrome|headless|phantomjs|playwright|puppeteer|selenium|"
+    r"python-requests|go-http-client|aiohttp|httpx|urllib|libwww-perl|"
+    r"curl/|wget/|scrapy|ahrefs|semrush|mj12bot|dotbot|bytespider|petalbot|"
+    r"gptbot|claudebot|anthropic-ai|ccbot|applebot|duckduckbot|baiduspider|yandexbot|"
+    r"sipscan|zgrab|masscan|nikto|sqlmap|nuclei|uptime|pingdom|datadog)",
     re.IGNORECASE,
 )
 
@@ -334,10 +338,24 @@ def _cache_geo(ip: str, info: GeoInfo) -> None:
         pass
 
 
+def is_suspicious_request(request: Request) -> bool:
+    """Detect automated probes lacking standard browser/app signals."""
+    ua = (request.headers.get("user-agent") or "").strip()
+    if not ua:
+        return True
+    if BOT_UA_PATTERN.search(ua):
+        return True
+    u_lower = ua.lower()
+    is_native_client = "suqafuran" in u_lower or "capacitor" in u_lower or "cfnetwork" in u_lower or "okhttp" in u_lower
+    if not is_native_client and not request.headers.get("accept-language"):
+        return True
+    return False
+
+
 def parse_user_agent(ua: Optional[str]) -> Tuple[str, str, str, bool]:
     """Return (device_type, os_name, browser_name, is_bot)."""
-    if not ua:
-        return ("unknown", "Unknown", "Unknown", False)
+    if not ua or not ua.strip():
+        return ("unknown", "Unknown", "Unknown", True)
 
     is_bot = bool(BOT_UA_PATTERN.search(ua))
     u = ua.lower()
