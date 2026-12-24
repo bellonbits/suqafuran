@@ -305,6 +305,8 @@ async def ensure_checkout_receipt_schema():
                 "ALTER TABLE conversion_funnel ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NULL",
                 'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL',
                 "ALTER TABLE listing ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL",
+                'ALTER TABLE review ADD COLUMN IF NOT EXISTS buyer_id INTEGER NULL REFERENCES "user"(id)',
+                "CREATE INDEX IF NOT EXISTS ix_review_buyer_id ON review (buyer_id)",
             ):
                 conn.execute(text(ddl))
         logger.info("visitor_intelligence extended schema ready")
