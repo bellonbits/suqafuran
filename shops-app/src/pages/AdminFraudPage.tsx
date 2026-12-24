@@ -8,11 +8,24 @@ import { DashboardLayout } from '@/components/DashboardLayout';
 import { ADMIN_NAV_ITEMS } from '@/admin-dashboard/navigation';
 import { useAuthStore } from '@/store/useAuth';
 
+interface LinkedAccountInfo {
+  id: number;
+  full_name: string;
+  email?: string;
+  is_original?: boolean;
+  linked_at?: string | null;
+}
+
 interface FraudAlert {
   id: number;
   target_type: string;
   target_id: string;
   user_name: string;
+  original_user_id?: number | null;
+  original_user_name?: string | null;
+  original_user_email?: string | null;
+  linked_accounts?: LinkedAccountInfo[];
+  target_user_name?: string | null;
   rule_name: string;
   reason: string;
   severity: 'high' | 'medium' | 'low';
@@ -80,6 +93,11 @@ const FraudPage = () => {
           target_type: e.target_type || 'user',
           target_id: String(e.target_id),
           user_name: readableTarget,
+          original_user_id: e.original_user_id ?? null,
+          original_user_name: e.original_user_name ?? null,
+          original_user_email: e.original_user_email ?? null,
+          linked_accounts: Array.isArray(e.linked_accounts) ? e.linked_accounts : [],
+          target_user_name: e.target_user_name ?? null,
           rule_name: e.rule_name || 'fraud_detection',
           reason: readableRule,
           severity,
@@ -126,6 +144,9 @@ const FraudPage = () => {
       const q = searchQuery.toLowerCase();
       return (
         a.user_name.toLowerCase().includes(q) ||
+        (a.original_user_name || '').toLowerCase().includes(q) ||
+        (a.original_user_email || '').toLowerCase().includes(q) ||
+        (a.target_user_name || '').toLowerCase().includes(q) ||
         a.reason.toLowerCase().includes(q) ||
         a.target_id.toLowerCase().includes(q)
       );
@@ -282,9 +303,30 @@ const FraudPage = () => {
                   {filteredAlerts.map((alert) => (
                     <tr key={alert.id} className="hover:bg-slate-50 dark:hover:bg-neutral-900/40 transition-colors">
                       <td className="px-5 py-4">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-neutral-800 px-2 py-1 rounded-md">
-                          {alert.user_name}
-                        </span>
+                        <div className="space-y-1">
+                          <span className="inline-block text-xs font-bold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-neutral-800 px-2 py-1 rounded-md">
+                            {alert.user_name}
+                          </span>
+                          {alert.original_user_name && (
+                            <div className="text-xs text-slate-600 dark:text-neutral-300">
+                              <span className="text-[11px] font-semibold text-slate-400">Original: </span>
+                              <span className="font-bold text-slate-900 dark:text-white">{alert.original_user_name}</span>
+                              {alert.original_user_id ? (
+                                <span className="text-[11px] text-slate-400 ml-1">(#{alert.original_user_id})</span>
+                              ) : null}
+                              {alert.linked_accounts && alert.linked_accounts.length > 1 && (
+                                <span className="block text-[11px] text-slate-400">
+                                  {alert.linked_accounts.length} linked accounts
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {!alert.original_user_name && alert.target_user_name && (
+                            <div className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                              {alert.target_user_name}
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-4">

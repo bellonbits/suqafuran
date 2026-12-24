@@ -1,4 +1,4 @@
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -19,7 +19,7 @@ class CreateReportRequest(BaseModel):
     description: Optional[str] = None
     risk_score: Optional[int] = 0
 
-@router.get("/fraud-events", response_model=List[FraudEvent])
+@router.get("/fraud-events", response_model=List[Dict[str, Any]])
 def read_fraud_events(
     db: Session = Depends(deps.get_db),
     skip: int = 0,
@@ -27,9 +27,79 @@ def read_fraud_events(
     current_user: User = Depends(deps.get_current_active_admin),
 ) -> Any:
     """
-    Retrieve all automated fraud detection events.
+    Retrieve all automated fraud detection events, enriched with original account info for multi-account device alerts.
     """
-    return db.query(FraudEvent).order_by(FraudEvent.created_at.desc()).offset(skip).limit(limit).all()
+    events = db.query(FraudEvent).order_by(FraudEvent.created_at.desc()).offset(skip).limit(limit).all()
+
+    device_ids = list({
+        int(e.target_id)
+        for e in events
+        if e.target_type == "device" and str(e.target_id).isdigit()
+    })
+    user_ids = list({
+        int(e.target_id)
+        for e in events
+        if e.target_type == "user" and str(e.target_id).isdigit()
+    })
+
+    device_accounts: Dict[int, List[Dict[str, Any]]] = {}
+    if device_ids:
+        links = (
+            db.query(UserDeviceLink, User)
+            .join(User, User.id == UserDeviceLink.user_id)
+            .filter(UserDeviceLink.device_id.in_(device_ids))
+            .order_by(UserDeviceLink.created_at.asc(), UserDeviceLink.id.asc())
+            .all()
+        )
+        for link, usr in links:
+            display_name = (usr.full_name or "").strip() or usr.email
+            entries = device_accounts.setdefault(link.device_id, [])
+            entries.append({
+                "id": usr.id,
+                "full_name": display_name,
+                "email": usr.email,
+                "is_original": len(entries) == 0,
+                "linked_at": link.created_at.isoformat() if link.created_at else None,
+            })
+
+    users_by_id: Dict[int, User] = {}
+    if user_ids:
+        for usr in db.query(User).filter(User.id.in_(user_ids)).all():
+            users_by_id[usr.id] = usr
+
+    results: List[Dict[str, Any]] = []
+    for e in events:
+        item: Dict[str, Any] = {
+            "id": e.id,
+            "target_type": e.target_type.value if hasattr(e.target_type, "value") else e.target_type,
+            "target_id": e.target_id,
+            "rule_name": e.rule_name,
+            "risk_score": e.risk_score,
+            "confidence": e.confidence,
+            "event_data": e.event_data,
+            "status": e.status,
+            "created_at": e.created_at,
+            "original_user_id": None,
+            "original_user_name": None,
+            "original_user_email": None,
+            "linked_accounts": [],
+            "target_user_name": None,
+        }
+        if item["target_type"] == "device" and str(e.target_id).isdigit():
+            accounts = device_accounts.get(int(e.target_id), [])
+            if accounts:
+                orig = accounts[0]
+                item["original_user_id"] = orig["id"]
+                item["original_user_name"] = orig["full_name"]
+                item["original_user_email"] = orig["email"]
+                item["linked_accounts"] = accounts
+        elif item["target_type"] == "user" and str(e.target_id).isdigit():
+            usr = users_by_id.get(int(e.target_id))
+            if usr:
+                item["target_user_name"] = (usr.full_name or "").strip() or usr.email
+        results.append(item)
+
+    return results
 
 @router.post("/reports")
 def create_report(
