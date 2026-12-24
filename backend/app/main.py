@@ -307,6 +307,15 @@ async def ensure_checkout_receipt_schema():
                 "ALTER TABLE listing ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL",
                 'ALTER TABLE review ADD COLUMN IF NOT EXISTS buyer_id INTEGER NULL REFERENCES "user"(id)',
                 "CREATE INDEX IF NOT EXISTS ix_review_buyer_id ON review (buyer_id)",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS response VARCHAR NULL",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS responded_at TIMESTAMP NULL",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS moderation_status VARCHAR NOT NULL DEFAULT 'approved'",
+                "CREATE INDEX IF NOT EXISTS ix_review_moderation_status ON review (moderation_status)",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS is_reported BOOLEAN NOT NULL DEFAULT FALSE",
+                "CREATE INDEX IF NOT EXISTS ix_review_is_reported ON review (is_reported)",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS report_reason VARCHAR NULL",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NULL DEFAULT NOW()",
+                "ALTER TABLE review ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NULL DEFAULT NOW()",
             ):
                 conn.execute(text(ddl))
         logger.info("visitor_intelligence extended schema ready")
