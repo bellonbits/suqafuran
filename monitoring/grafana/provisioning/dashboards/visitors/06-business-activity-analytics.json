@@ -221,7 +221,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(*) AS count FROM verificationrequest WHERE $__timeFilter(updated_at) AND status = 'approved'",
+          "rawSql": "SELECT COUNT(*) AS count FROM verificationrequest WHERE $__timeFilter(updated_at) AND LOWER(status::text) = 'approved'",
           "format": "table",
           "refId": "A"
         }
@@ -448,7 +448,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(rate(suqafuran_zero_result_searches_total[5m]))",
-          "refId": "A",
+          "refId": "B",
           "legendFormat": "Zero-Result Searches"
         }
       ],
