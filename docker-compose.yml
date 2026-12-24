@@ -183,6 +183,8 @@ services:
       DB_POOL_RECYCLE: "300"
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-suqafuran.com,www.suqafuran.com}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
@@ -294,6 +296,8 @@ services:
       DB_POOL_RECYCLE: "300"
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-suqafuran.com,www.suqafuran.com}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
@@ -363,6 +367,8 @@ services:
       DB_POOL_RECYCLE: "300"
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-suqafuran.com,www.suqafuran.com}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}

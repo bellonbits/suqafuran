@@ -29,13 +29,21 @@ def _is_native_app_request(request: Optional[Request]) -> bool:
     return False
 
 
+def _allowed_hostnames() -> set[str]:
+    hosts = {h.strip().lower() for h in (settings.TURNSTILE_HOSTNAMES or "").split(",") if h.strip()}
+    if (settings.ENVIRONMENT or "").lower() != "production":
+        hosts.update({"localhost", "127.0.0.1"})
+    return hosts
+
+
 def verify_turnstile_token(
     token: Optional[str],
     request: Optional[Request] = None,
+    expected_action: Optional[str] = None,
 ) -> None:
     """
     Verify a Cloudflare Turnstile response token when TURNSTILE_SECRET_KEY is configured.
-    No-ops when TURNSTILE_SECRET_KEY is unset so environments without keys continue working.
+    Validates success, hostname, and optional action against Cloudflare siteverify.
     """
     secret = (settings.TURNSTILE_SECRET_KEY or "").strip()
     if not secret:
@@ -44,7 +52,7 @@ def verify_turnstile_token(
     if not token and _is_native_app_request(request):
         return
 
-    if not token or not token.strip():
+    if not token or not token.strip() or len(token.strip()) > 2048:
         raise HTTPException(
             status_code=400,
             detail="Please complete the security check and try again.",
@@ -64,7 +72,7 @@ def verify_turnstile_token(
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
         logger.warning("Turnstile verification request failed: %s", exc)
@@ -79,3 +87,21 @@ def verify_turnstile_token(
             status_code=400,
             detail="Security verification failed. Please refresh and try again.",
         )
+
+    allowed = _allowed_hostnames()
+    hostname = (body.get("hostname") or "").strip().lower()
+    if allowed and hostname and hostname not in allowed:
+        logger.warning("Turnstile hostname mismatch: %s not in %s", hostname, allowed)
+        raise HTTPException(
+            status_code=400,
+            detail="Security verification failed for this domain.",
+        )
+
+    if expected_action:
+        action = (body.get("action") or "").strip()
+        if action and action != expected_action:
+            logger.warning("Turnstile action mismatch: %s != %s", action, expected_action)
+            raise HTTPException(
+                status_code=400,
+                detail="Security verification action mismatch. Please try again.",
+            )

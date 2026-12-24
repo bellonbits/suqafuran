@@ -8,6 +8,7 @@ declare global {
                 container: HTMLElement,
                 options: {
                     sitekey: string;
+                    action?: string;
                     theme?: 'light' | 'dark' | 'auto';
                     callback?: (token: string) => void;
                     'expired-callback'?: () => void;
@@ -24,12 +25,13 @@ const TURNSTILE_SCRIPT_ID = 'cf-turnstile-script';
 const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 interface TurnstileWidgetProps {
+    action?: string;
     onVerify: (token: string) => void;
     onExpire?: () => void;
     resetKey?: number;
 }
 
-export function TurnstileWidget({ onVerify, onExpire, resetKey = 0 }: TurnstileWidgetProps) {
+export function TurnstileWidget({ action, onVerify, onExpire, resetKey = 0 }: TurnstileWidgetProps) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const widgetIdRef = useRef<string | null>(null);
     const onVerifyRef = useRef(onVerify);
@@ -57,6 +59,7 @@ export function TurnstileWidget({ onVerify, onExpire, resetKey = 0 }: TurnstileW
             }
             widgetIdRef.current = window.turnstile.render(containerRef.current, {
                 sitekey: siteKey,
+                ...(action ? { action } : {}),
                 theme: 'auto',
                 callback: (token: string) => onVerifyRef.current(token),
                 'expired-callback': () => onExpireRef.current?.(),

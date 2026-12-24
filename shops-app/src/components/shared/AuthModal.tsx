@@ -423,6 +423,7 @@ export const AuthModal: React.FC = () => {
 
                     {step === 'form' && (
                         <TurnstileWidget
+                            action={mode}
                             onVerify={setTurnstileToken}
                             onExpire={() => setTurnstileToken('')}
                             resetKey={turnstileResetKey}

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     # CLOUDFLARE TURNSTILE
     TURNSTILE_SECRET_KEY: Optional[str] = None
+    TURNSTILE_HOSTNAMES: str = "suqafuran.com,www.suqafuran.com"
     
     # RESEND EMAIL
     RESEND_API_KEY: Optional[str] = None

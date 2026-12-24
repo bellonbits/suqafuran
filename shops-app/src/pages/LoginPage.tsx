@@ -394,6 +394,7 @@ export default function LoginPage() {
                 )}
 
                 <TurnstileWidget
+                    action="login"
                     onVerify={setTurnstileToken}
                     onExpire={() => setTurnstileToken('')}
                     resetKey={turnstileResetKey}
