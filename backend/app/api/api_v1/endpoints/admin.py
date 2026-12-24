@@ -2684,3 +2684,50 @@ def update_conversation(
     db.commit()
     return _conversation_summary(db, conversation)
 
+
+@router.post("/cleanup/orders-messages")
+def cleanup_old_orders_and_messages(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_superuser),
+    target: str = Query("both", pattern="^(orders|messages|both)$"),
+    older_than_days: int = Query(30, ge=0, le=3650),
+) -> Any:
+    """Permanently delete old orders/receipts and/or messages older than `older_than_days` (0 = all)."""
+    from sqlalchemy import text
+    cutoff = datetime.utcnow() - timedelta(days=older_than_days) if older_than_days > 0 else datetime.utcnow() + timedelta(days=1)
+
+    queries: list[tuple[str, str]] = []
+    if target in ("orders", "both"):
+        queries.extend([
+            ("orderitem", 'DELETE FROM orderitem WHERE order_id IN (SELECT id FROM "order" WHERE created_at < :c)'),
+            ("order", 'DELETE FROM "order" WHERE created_at < :c'),
+            ("interaction_unlink", "UPDATE interaction SET receipt_id = NULL WHERE receipt_id IN (SELECT id FROM checkout_receipt WHERE created_at < :c)"),
+            ("checkout_receipt", "DELETE FROM checkout_receipt WHERE created_at < :c"),
+        ])
+    if target in ("messages", "both"):
+        queries.extend([
+            ("message", "DELETE FROM message WHERE created_at < :c"),
+            ("conversation_message", "DELETE FROM conversation_message WHERE created_at < :c"),
+            ("conversation", "DELETE FROM conversation WHERE created_at < :c AND id NOT IN (SELECT DISTINCT conversation_id FROM conversation_message WHERE conversation_id IS NOT NULL)"),
+            ("businessmessage", "DELETE FROM businessmessage WHERE created_at < :c"),
+        ])
+
+    deleted: dict[str, int] = {}
+    for label, sql in queries:
+        try:
+            with db.begin_nested():
+                res = db.exec(text(sql).bindparams(c=cutoff))
+                deleted[label] = res.rowcount or 0
+        except Exception:
+            deleted[label] = 0
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        action="ADMIN_CLEANUP_ORDERS_MESSAGES",
+        resource_type=target,
+        details=f"older_than_days={older_than_days}, deleted={deleted}",
+    ))
+    db.commit()
+    return {"success": True, "target": target, "older_than_days": older_than_days, "deleted": deleted}
+

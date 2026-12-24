@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   Loader, Search, X, MessageCircle, MessagesSquare, Eye, CircleDot,
-  Flag, Ban, CheckCheck, ExternalLink, ShieldAlert,
+  Flag, Ban, CheckCheck, ExternalLink, ShieldAlert, Trash2
 } from 'lucide-react';
 import api from '@/services/api';
 import { DashboardLayout } from '@/components/DashboardLayout';
@@ -222,6 +222,8 @@ export default function AdminConversationsPage() {
   const [activeFilter, setActiveFilter] = useState<typeof FILTERS[number]['key']>(initialFilter);
   const [search, setSearch] = useState('');
   const [openConversationId, setOpenConversationId] = useState<number | null>(null);
+  const [cleanupDays, setCleanupDays] = useState<number>(30);
+  const [cleaning, setCleaning] = useState(false);
 
   const navItems = ADMIN_NAV_ITEMS.map((item) => ({ ...item, icon: <item.icon className="w-5 h-5" /> }));
 
@@ -263,9 +265,54 @@ export default function AdminConversationsPage() {
     setConversations((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
   };
 
+  const handleClearOldMessages = async () => {
+    const label = cleanupDays === 0 ? 'ALL messages and conversations' : `messages older than ${cleanupDays} days`;
+    if (!confirm(`Permanently clear ${label}? This cannot be undone.`)) return;
+    setCleaning(true);
+    try {
+      const res = await api.post('/admin/cleanup/orders-messages', null, {
+        params: { target: 'messages', older_than_days: cleanupDays },
+      });
+      const d = res.data?.deleted || {};
+      const total = (d.message || 0) + (d.conversation_message || 0) + (d.businessmessage || 0);
+      alert(`Cleared ${total} old message records.`);
+      await load();
+    } catch {
+      alert('Failed to clear old messages.');
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   return (
     <DashboardLayout title="Messages" navItems={navItems} userRole="admin">
       <div className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div>
+            <h2 className="text-xl font-black text-slate-900 dark:text-white">Messages &amp; Conversations</h2>
+            <p className="text-xs text-slate-400">Monitor buyer-seller threads and clear old message history</p>
+          </div>
+          <div className="flex items-center gap-1.5 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-1">
+            <select
+              value={cleanupDays}
+              onChange={(e) => setCleanupDays(Number(e.target.value))}
+              aria-label="Message age to clear"
+              className="text-xs font-semibold bg-transparent px-2 py-1 text-slate-700 dark:text-neutral-200 outline-none"
+            >
+              <option value={30}>Older than 30d</option>
+              <option value={90}>Older than 90d</option>
+              <option value={0}>All messages</option>
+            </select>
+            <button
+              onClick={handleClearOldMessages}
+              disabled={cleaning}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {cleaning ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+              Clear Old Messages
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
           {[
             { label: 'Total Conversations', value: stats?.total_conversations, icon: MessagesSquare, color: 'text-slate-400' },

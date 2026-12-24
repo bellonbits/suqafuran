@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   ShoppingBag, Search, Loader, DollarSign, CheckCircle2, MessageCircle,
-  Phone, MessageSquareText, Store, Clock, RadioTower
+  Phone, MessageSquareText, Store, Clock, RadioTower, Trash2
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { DashboardLayout } from '@/components/DashboardLayout';
@@ -63,6 +63,8 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [cleanupDays, setCleanupDays] = useState<number>(30);
+  const [cleaning, setCleaning] = useState(false);
 
   const loadReceipts = useCallback(async () => {
     try {
@@ -101,6 +103,25 @@ export default function AdminOrdersPage() {
   const contactedCount = receipts.filter(r => r.contacted_whatsapp || r.contacted_call || r.contacted_message).length;
   const notContactedCount = receipts.length - contactedCount;
 
+  const handleClearOldOrders = async () => {
+    const label = cleanupDays === 0 ? 'ALL orders and receipts' : `orders older than ${cleanupDays} days`;
+    if (!confirm(`Permanently clear ${label}? This cannot be undone.`)) return;
+    setCleaning(true);
+    try {
+      const res = await api.post('/admin/cleanup/orders-messages', null, {
+        params: { target: 'orders', older_than_days: cleanupDays },
+      });
+      const d = res.data?.deleted || {};
+      const total = (d.order || 0) + (d.checkout_receipt || 0);
+      alert(`Cleared ${total} old order/receipt records.`);
+      await loadReceipts();
+    } catch {
+      alert('Failed to clear old orders.');
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   return (
     <DashboardLayout title="Orders Management" navItems={adminNavItems} userRole="admin">
       {/* Page header */}
@@ -109,12 +130,34 @@ export default function AdminOrdersPage() {
           <h2 className="text-2xl font-black text-slate-900 dark:text-white">Order & Deal Activity</h2>
           <p className="text-sm text-slate-400 mt-0.5">Buyer orders and inquiries, from which shop, and whether they followed up with the seller</p>
         </div>
-        {lastRefreshed && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <RadioTower className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
-            Live · updated {lastRefreshed.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+        <div className="flex flex-wrap items-center gap-3">
+          {lastRefreshed && (
+            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <RadioTower className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
+              Live · updated {lastRefreshed.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-1">
+            <select
+              value={cleanupDays}
+              onChange={(e) => setCleanupDays(Number(e.target.value))}
+              aria-label="Order age to clear"
+              className="text-xs font-semibold bg-transparent px-2 py-1 text-slate-700 dark:text-neutral-200 outline-none"
+            >
+              <option value={30}>Older than 30d</option>
+              <option value={90}>Older than 90d</option>
+              <option value={0}>All orders</option>
+            </select>
+            <button
+              onClick={handleClearOldOrders}
+              disabled={cleaning}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {cleaning ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+              Clear Old Orders
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Stat cards */}
