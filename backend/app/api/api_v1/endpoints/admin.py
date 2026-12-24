@@ -2785,6 +2785,7 @@ def cleanup_old_orders_and_messages(
         user_id=current_user.id,
         action="ADMIN_CLEANUP_ORDERS_MESSAGES",
         resource_type=target,
+        resource_id=0,
         details=f"older_than_days={older_than_days}, deleted={deleted}",
     ))
     db.commit()
