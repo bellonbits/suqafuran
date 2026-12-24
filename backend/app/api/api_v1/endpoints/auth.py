@@ -166,8 +166,6 @@ async def verify_otp(
     db: Session = Depends(deps.get_db)
 ) -> Any:
     from app.modules.analytics.communications import record_otp_event
-    from app.services.turnstile_service import verify_turnstile_token
-    verify_turnstile_token(payload.turnstile_token, request=request)
 
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.identity import link_anonymous_session_to_user
@@ -413,8 +411,6 @@ def signup_phone(
     stored = africastalking_service.store_pending_signup(phone, signup_data)
     if not stored:
         raise HTTPException(status_code=500, detail="Failed to store signup session. Please try again.")
-    from app.services.turnstile_service import verify_turnstile_token
-    verify_turnstile_token(payload.turnstile_token, request=request)
 
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
@@ -449,9 +445,6 @@ def request_phone_otp(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
 
-    from app.services.turnstile_service import verify_turnstile_token
-    verify_turnstile_token(payload.turnstile_token, request=request)
-
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
     geo = extract_geo_from_request(request)
@@ -483,8 +476,6 @@ async def verify_phone_otp(
     db: Session = Depends(deps.get_db),
 ) -> Any:
     from app.modules.analytics.communications import record_otp_event
-    from app.services.turnstile_service import verify_turnstile_token
-    verify_turnstile_token(payload.turnstile_token, request=request)
 
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.identity import link_anonymous_session_to_user
