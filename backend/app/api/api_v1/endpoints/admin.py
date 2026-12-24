@@ -2752,6 +2752,7 @@ def cleanup_old_orders_and_messages(
     older_than_days: int = Query(30, ge=0, le=3650),
 ) -> Any:
     """Permanently delete old orders/receipts and/or messages older than `older_than_days` (0 = all)."""
+    from datetime import datetime, timedelta
     from sqlalchemy import text
     cutoff = datetime.utcnow() - timedelta(days=older_than_days) if older_than_days > 0 else datetime.utcnow() + timedelta(days=1)
 
