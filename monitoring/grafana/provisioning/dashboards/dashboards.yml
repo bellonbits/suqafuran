@@ -20,12 +20,12 @@ providers:
     options:
       path: /etc/grafana/provisioning/dashboards/marketing-dash
 
-  - name: 'Unified Observability'
+  - name: 'visitors'
     orgId: 1
-    folder: 'Suqafuran Unified Observability'
-    folderUid: 'suqafuran-unified'
+    folder: 'visitors'
+    folderUid: 'visitors'
     type: file
     disableDeletion: false
     editable: true
     options:
-      path: /etc/grafana/provisioning/dashboards/unified
+      path: /etc/grafana/provisioning/dashboards/visitors
