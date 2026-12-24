@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: Optional[str] = None
     GITHUB_CLIENT_ID: Optional[str] = None
     GITHUB_CLIENT_SECRET: Optional[str] = None
+
+    # CLOUDFLARE TURNSTILE
+    TURNSTILE_SECRET_KEY: Optional[str] = None
     
     # RESEND EMAIL
     RESEND_API_KEY: Optional[str] = None

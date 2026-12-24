@@ -32,6 +32,7 @@ router = APIRouter()
 
 class RequestOtpIn(BaseModel):
     email: str
+    turnstile_token: Optional[str] = None
 
 class RequestOtpOut(BaseModel):
     success: bool
@@ -47,6 +48,7 @@ class SignupIn(BaseModel):
     password: str
     phone: Optional[str] = None
     promo_code: Optional[str] = None
+    turnstile_token: Optional[str] = None
 
 class AuthOut(BaseModel):
     access_token: str
@@ -70,6 +72,9 @@ def request_otp(
     payload: RequestOtpIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
+
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
 
@@ -105,6 +110,9 @@ def signup(
     payload: SignupIn,
     db: Session = Depends(deps.get_db)
 ) -> Any:
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
+
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
 
@@ -158,6 +166,9 @@ async def verify_otp(
     db: Session = Depends(deps.get_db)
 ) -> Any:
     from app.modules.analytics.communications import record_otp_event
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
+
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.identity import link_anonymous_session_to_user
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
@@ -367,11 +378,13 @@ async def verify_otp(
 
 class RequestPhoneOtpIn(BaseModel):
     phone: str
+    turnstile_token: Optional[str] = None
 
 class SignupPhoneIn(BaseModel):
     full_name: str
     phone: str
     promo_code: str | None = None
+    turnstile_token: Optional[str] = None
 
 class VerifyPhoneOtpIn(BaseModel):
     phone: str
@@ -385,6 +398,8 @@ def signup_phone(
     payload: SignupPhoneIn,
     db: Session = Depends(deps.get_db),
 ) -> Any:
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
     try:
         phone = africastalking_service.normalize_phone(payload.phone)
     except ValueError:
@@ -398,6 +413,9 @@ def signup_phone(
     stored = africastalking_service.store_pending_signup(phone, signup_data)
     if not stored:
         raise HTTPException(status_code=500, detail="Failed to store signup session. Please try again.")
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
+
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
     geo = extract_geo_from_request(request)
@@ -424,10 +442,15 @@ def request_phone_otp(
     payload: RequestPhoneOtpIn,
     db: Session = Depends(deps.get_db),
 ) -> Any:
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
     try:
         phone = africastalking_service.normalize_phone(payload.phone)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid phone number format.")
+
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
 
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform
@@ -460,6 +483,9 @@ async def verify_phone_otp(
     db: Session = Depends(deps.get_db),
 ) -> Any:
     from app.modules.analytics.communications import record_otp_event
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(payload.turnstile_token, request=request)
+
     from app.modules.analytics.geoip import extract_geo_from_request, parse_user_agent
     from app.modules.analytics.identity import link_anonymous_session_to_user
     from app.modules.analytics.middleware import _derive_pseudonymous_ids, _detect_platform

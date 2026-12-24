@@ -9,6 +9,7 @@ import { authService } from '../../services/auth';
 import { identifyUser, trackEvent, trackLogin, trackSignUp, trackAuthFunnel } from '../../lib/analytics';
 import { formatE164Phone, extractApiError } from '../../lib/phone';
 import { OtpCodeInput } from '../auth/AuthShell';
+import { TurnstileWidget } from '../auth/TurnstileWidget';
 
 type Method = 'email' | 'phone';
 type Step = 'form' | 'otp';
@@ -32,6 +33,8 @@ export const AuthModal: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [turnstileToken, setTurnstileToken] = useState('');
+    const [turnstileResetKey, setTurnstileResetKey] = useState(0);
     const [countryCode, setCountryCode] = useState('+254');
     const [localPhone, setLocalPhone] = useState('');
     const [otp, setOtp] = useState('');
@@ -104,11 +107,11 @@ export const AuthModal: React.FC = () => {
         setLoading(true);
         try {
             if (mode === 'signin' && method === 'email') {
-                const { access_token } = await authService.loginWithPassword(cleanEmail, password);
+                const { access_token } = await authService.loginWithPassword(cleanEmail, password, turnstileToken || undefined);
                 await finishLogin(access_token);
             } else if (mode === 'signin' && method === 'phone') {
                 if (step === 'form') {
-                    const ack = await authService.requestPhoneOtp(phone);
+                    const ack = await authService.requestPhoneOtp(phone, turnstileToken || undefined);
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                 } else {
@@ -117,7 +120,12 @@ export const AuthModal: React.FC = () => {
                 }
             } else if (mode === 'signup' && method === 'email') {
                 if (step === 'form') {
-                    const ack = await authService.signupEmail({ full_name: cleanName, email: cleanEmail, password });
+                    const ack = await authService.signupEmail({
+                        full_name: cleanName,
+                        email: cleanEmail,
+                        password,
+                        turnstile_token: turnstileToken || undefined,
+                    });
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                     trackAuthFunnel('signup_otp_sent', { method: 'email', source: 'auth_modal' });
@@ -127,7 +135,11 @@ export const AuthModal: React.FC = () => {
                 }
             } else if (mode === 'signup' && method === 'phone') {
                 if (step === 'form') {
-                    const ack = await authService.signupPhone({ full_name: cleanName, phone });
+                    const ack = await authService.signupPhone({
+                        full_name: cleanName,
+                        phone,
+                        turnstile_token: turnstileToken || undefined,
+                    });
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                     trackAuthFunnel('signup_otp_sent', { method: 'phone', source: 'auth_modal' });
@@ -138,6 +150,8 @@ export const AuthModal: React.FC = () => {
             }
         } catch (err: any) {
             setError(extractApiError(err, 'Something went wrong. Please try again.'));
+            setTurnstileToken('');
+            setTurnstileResetKey((k) => k + 1);
             if (mode === 'signup') {
                 trackAuthFunnel('signup_error', {
                     method,
@@ -405,6 +419,14 @@ export const AuthModal: React.FC = () => {
                                 </div>
                             )}
                         </>
+                    )}
+
+                    {step === 'form' && (
+                        <TurnstileWidget
+                            onVerify={setTurnstileToken}
+                            onExpire={() => setTurnstileToken('')}
+                            resetKey={turnstileResetKey}
+                        />
                     )}
 
                     <button

@@ -10,6 +10,7 @@ import { biometricService } from '@/services/biometric';
 import { identifyUser, trackEvent, trackLogin } from '@/lib/analytics';
 import { formatE164Phone, extractApiError } from '@/lib/phone';
 import { AuthShell, OtpVerifyScreen } from '@/components/auth/AuthShell';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { useWebMCPAuth } from '@/hooks/useWebMCPAuth';
 
 const COUNTRY_CODES = [
@@ -42,6 +43,8 @@ export default function LoginPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [cooldown, setCooldown] = useState(0);
+    const [turnstileToken, setTurnstileToken] = useState('');
+    const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
     const [biometricAvailable, setBiometricAvailable] = useState(false);
     const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -148,11 +151,15 @@ export default function LoginPage() {
 
         try {
             if (method === 'email') {
-                const { access_token } = await authService.loginWithPassword(email.trim().toLowerCase(), password);
+                const { access_token } = await authService.loginWithPassword(
+                    email.trim().toLowerCase(),
+                    password,
+                    turnstileToken || undefined,
+                );
                 await finishLogin(access_token);
             } else {
                 if (step === 'form') {
-                    const ack = await authService.requestPhoneOtp(phone);
+                    const ack = await authService.requestPhoneOtp(phone, turnstileToken || undefined);
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                 } else {
@@ -162,6 +169,8 @@ export default function LoginPage() {
             }
         } catch (err: any) {
             setError(extractApiError(err, 'Invalid credentials. Please check and try again.'));
+            setTurnstileToken('');
+            setTurnstileResetKey((k) => k + 1);
         } finally {
             setLoading(false);
         }
@@ -383,6 +392,12 @@ export default function LoginPage() {
                         </span>
                     </label>
                 )}
+
+                <TurnstileWidget
+                    onVerify={setTurnstileToken}
+                    onExpire={() => setTurnstileToken('')}
+                    resetKey={turnstileResetKey}
+                />
 
                 <button
                     type="submit"

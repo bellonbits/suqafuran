@@ -34,10 +34,11 @@ export const authService = {
         window.location.href = url;
     },
 
-    async loginWithPassword(email: string, password: string): Promise<{ access_token: string }> {
+    async loginWithPassword(email: string, password: string, turnstile_token?: string): Promise<{ access_token: string }> {
         const { data } = await api.post('/login/access-token', {
             email,
             password,
+            ...(turnstile_token ? { turnstile_token } : {}),
         });
         return data;
     },
@@ -50,12 +51,15 @@ export const authService = {
     },
 
     // --- Email OTP (signup and passwordless sign-in) ---
-    async requestEmailOtp(email: string): Promise<OtpAck> {
-        const { data } = await api.post('/auth/request-otp', { email });
+    async requestEmailOtp(email: string, turnstile_token?: string): Promise<OtpAck> {
+        const { data } = await api.post('/auth/request-otp', {
+            email,
+            ...(turnstile_token ? { turnstile_token } : {}),
+        });
         return data;
     },
 
-    async signupEmail(payload: { full_name: string; email: string; password: string; phone?: string; promo_code?: string }): Promise<OtpAck> {
+    async signupEmail(payload: { full_name: string; email: string; password: string; phone?: string; promo_code?: string; turnstile_token?: string }): Promise<OtpAck> {
         const { data } = await api.post('/auth/signup', payload);
         return data;
     },
@@ -66,12 +70,15 @@ export const authService = {
     },
 
     // --- Phone OTP (SMS via Africa's Talking) ---
-    async requestPhoneOtp(phone: string): Promise<OtpAck> {
-        const { data } = await api.post('/auth/request-phone-otp', { phone });
+    async requestPhoneOtp(phone: string, turnstile_token?: string): Promise<OtpAck> {
+        const { data } = await api.post('/auth/request-phone-otp', {
+            phone,
+            ...(turnstile_token ? { turnstile_token } : {}),
+        });
         return data;
     },
 
-    async signupPhone(payload: { full_name: string; phone: string; promo_code?: string }): Promise<OtpAck> {
+    async signupPhone(payload: { full_name: string; phone: string; promo_code?: string; turnstile_token?: string }): Promise<OtpAck> {
         const { data } = await api.post('/auth/signup-phone', payload);
         return data;
     },

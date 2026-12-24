@@ -24,6 +24,7 @@ router = APIRouter()
 class LoginRequest(BaseModel):
     email: str
     password: str
+    turnstile_token: str | None = None
 
 
 @router.post("/login/access-token")
@@ -37,6 +38,9 @@ async def login_access_token(
     """
     JSON login endpoint, get an access token for future requests
     """
+    from app.services.turnstile_service import verify_turnstile_token
+    verify_turnstile_token(credentials.turnstile_token, request=request)
+
     user = crud_user.authenticate(
         db, email=credentials.email, password=credentials.password
     )

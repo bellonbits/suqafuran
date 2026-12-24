@@ -8,6 +8,7 @@ import { authService } from '@/services/auth';
 import { identifyUser, trackEvent, trackSignUp, trackAuthFunnel } from '@/lib/analytics';
 import { formatE164Phone, extractApiError } from '@/lib/phone';
 import { AuthShell, OtpVerifyScreen } from '@/components/auth/AuthShell';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { useWebMCPAuth } from '@/hooks/useWebMCPAuth';
 
 const COUNTRY_CODES = [
@@ -44,6 +45,8 @@ export default function SignupPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [cooldown, setCooldown] = useState(0);
+    const [turnstileToken, setTurnstileToken] = useState('');
+    const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
     const phone = formatE164Phone(countryCode, localPhone);
 
@@ -117,7 +120,12 @@ export default function SignupPage() {
         try {
             if (method === 'email') {
                 if (step === 'form') {
-                    const ack = await authService.signupEmail({ full_name: cleanName, email: cleanEmail, password });
+                    const ack = await authService.signupEmail({
+                        full_name: cleanName,
+                        email: cleanEmail,
+                        password,
+                        turnstile_token: turnstileToken || undefined,
+                    });
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                     trackAuthFunnel('signup_otp_sent', { method: 'email', source: 'signup_page' });
@@ -127,7 +135,11 @@ export default function SignupPage() {
                 }
             } else {
                 if (step === 'form') {
-                    const ack = await authService.signupPhone({ full_name: cleanName, phone });
+                    const ack = await authService.signupPhone({
+                        full_name: cleanName,
+                        phone,
+                        turnstile_token: turnstileToken || undefined,
+                    });
                     setCooldown(ack.cooldown_seconds || 60);
                     setStep('otp');
                     trackAuthFunnel('signup_otp_sent', { method: 'phone', source: 'signup_page' });
@@ -139,6 +151,8 @@ export default function SignupPage() {
         } catch (err: any) {
             const msg = extractApiError(err, 'Failed to create account. Please try again.');
             setError(msg);
+            setTurnstileToken('');
+            setTurnstileResetKey((k) => k + 1);
             trackAuthFunnel('signup_error', {
                 method,
                 source: 'signup_page',
@@ -382,6 +396,12 @@ export default function SignupPage() {
                         </Link>
                     </span>
                 </label>
+
+                <TurnstileWidget
+                    onVerify={setTurnstileToken}
+                    onExpire={() => setTurnstileToken('')}
+                    resetKey={turnstileResetKey}
+                />
 
                 <button
                     type="submit"
