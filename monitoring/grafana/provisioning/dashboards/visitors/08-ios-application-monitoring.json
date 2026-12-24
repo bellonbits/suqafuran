@@ -376,7 +376,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COALESCE(os, 'iOS') AS os, COUNT(DISTINCT visitor_id) AS users, COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND (LOWER(platform) = 'ios' OR LOWER(os) = 'ios') GROUP BY 1 ORDER BY 3 DESC",
+          "rawSql": "SELECT COALESCE(os_name, 'iOS') AS os, COUNT(DISTINCT anonymous_id) AS users, COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND (LOWER(platform) = 'ios' OR LOWER(os_name) = 'ios') GROUP BY 1 ORDER BY 3 DESC",
           "format": "table",
           "refId": "A"
         }

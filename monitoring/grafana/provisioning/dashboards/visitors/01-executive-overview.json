@@ -53,7 +53,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(DISTINCT visitor_id) AS visitors FROM visitor_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
+          "rawSql": "SELECT COUNT(DISTINCT anonymous_id) AS visitors FROM analytics_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
           "format": "table",
           "refId": "A"
         }
@@ -109,7 +109,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
+          "rawSql": "SELECT COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
           "format": "table",
           "refId": "A"
         }

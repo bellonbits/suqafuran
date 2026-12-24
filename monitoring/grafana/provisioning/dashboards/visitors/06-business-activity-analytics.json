@@ -496,7 +496,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT event_name, COUNT(*) AS events FROM analytics_event WHERE $__timeFilter(created_at) AND event_name IN ('view_listing', 'search', 'contact_seller', 'whatsapp_click', 'call_click', 'message_sent') GROUP BY 1 ORDER BY 2 DESC",
+          "rawSql": "SELECT event_name, COUNT(*) AS events FROM visitor_analytics_event WHERE $__timeFilter(occurred_at) AND event_name IN ('view_listing', 'search', 'contact_seller', 'whatsapp_click', 'call_click', 'message_sent') GROUP BY 1 ORDER BY 2 DESC",
           "format": "table",
           "refId": "A"
         }

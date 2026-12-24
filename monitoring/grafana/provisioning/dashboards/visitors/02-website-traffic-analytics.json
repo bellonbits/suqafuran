@@ -53,7 +53,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(DISTINCT visitor_id) AS visitors FROM visitor_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
+          "rawSql": "SELECT COUNT(DISTINCT anonymous_id) AS visitors FROM analytics_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
           "format": "table",
           "refId": "A"
         }
@@ -109,7 +109,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
+          "rawSql": "SELECT COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_test = false AND is_bot = false",
           "format": "table",
           "refId": "A"
         }
@@ -165,7 +165,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COUNT(*) AS page_views FROM analytics_event WHERE $__timeFilter(created_at) AND event_name = 'page_view' AND is_test = false",
+          "rawSql": "SELECT COUNT(*) AS page_views FROM visitor_analytics_event WHERE $__timeFilter(occurred_at) AND event_name = 'page_view'",
           "format": "table",
           "refId": "A"
         }
@@ -326,7 +326,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COALESCE(device_type, 'unknown') AS device, COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1 ORDER BY 2 DESC",
+          "rawSql": "SELECT COALESCE(device_type, 'unknown') AS device, COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1 ORDER BY 2 DESC",
           "format": "table",
           "refId": "A"
         }
@@ -370,7 +370,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COALESCE(country, 'Unknown') AS country, COUNT(DISTINCT visitor_id) AS visitors, COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1 ORDER BY 3 DESC LIMIT 25",
+          "rawSql": "SELECT COALESCE(country, 'Unknown') AS country, COUNT(DISTINCT anonymous_id) AS visitors, COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1 ORDER BY 3 DESC LIMIT 25",
           "format": "table",
           "refId": "A"
         }
@@ -400,7 +400,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COALESCE(browser, 'Unknown') AS browser, COALESCE(os, 'Unknown') AS os, COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25",
+          "rawSql": "SELECT COALESCE(browser_name, 'Unknown') AS browser, COALESCE(os_name, 'Unknown') AS os, COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25",
           "format": "table",
           "refId": "A"
         }
@@ -430,7 +430,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "postgres"
           },
-          "rawSql": "SELECT COALESCE(traffic_channel, 'direct') AS channel, COALESCE(referrer_domain, 'direct') AS referrer, COUNT(*) AS sessions FROM visitor_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25",
+          "rawSql": "SELECT COALESCE(traffic_channel, 'direct') AS channel, COALESCE(referrer_host, 'direct') AS referrer, COUNT(*) AS sessions FROM analytics_session WHERE $__timeFilter(started_at) AND is_bot = false GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 25",
           "format": "table",
           "refId": "A"
         }
