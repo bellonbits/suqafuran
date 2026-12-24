@@ -27,7 +27,8 @@ def read_fraud_events(
     current_user: User = Depends(deps.get_current_active_admin),
 ) -> Any:
     """
-    Retrieve all automated fraud detection events, enriched with original account info for multi-account device alerts.
+    Retrieve all automated fraud detection events, enriched with original account,
+    linked accounts, and exact offense details across device, message, listing, and user targets.
     """
     events = db.query(FraudEvent).order_by(FraudEvent.created_at.desc()).offset(skip).limit(limit).all()
 
@@ -36,14 +37,38 @@ def read_fraud_events(
         for e in events
         if e.target_type == "device" and str(e.target_id).isdigit()
     })
-    user_ids = list({
+    numeric_user_ids = {
         int(e.target_id)
         for e in events
-        if e.target_type == "user" and str(e.target_id).isdigit()
+        if e.target_type in ("user", "message") and str(e.target_id).isdigit()
+    }
+    listing_or_owner_ids = list({
+        int(e.target_id)
+        for e in events
+        if e.target_type == "listing" and str(e.target_id).isdigit()
     })
 
+    listings_by_id: Dict[int, Listing] = {}
+    if listing_or_owner_ids:
+        for lst in db.query(Listing).filter(Listing.id.in_(listing_or_owner_ids)).all():
+            listings_by_id[lst.id] = lst
+            if getattr(lst, "owner_id", None):
+                numeric_user_ids.add(lst.owner_id)
+
+    for e in events:
+        if e.target_type == "listing":
+            edata = e.event_data if isinstance(e.event_data, dict) else {}
+            if isinstance(edata.get("seller_id"), int):
+                numeric_user_ids.add(edata["seller_id"])
+            elif str(e.target_id).isdigit() and int(e.target_id) not in listings_by_id:
+                # moderation_service.analyze_listing stores owner.id as target_id
+                numeric_user_ids.add(int(e.target_id))
+
+    devices_by_id: Dict[int, Device] = {}
     device_accounts: Dict[int, List[Dict[str, Any]]] = {}
     if device_ids:
+        for dev in db.query(Device).filter(Device.id.in_(device_ids)).all():
+            devices_by_id[dev.id] = dev
         links = (
             db.query(UserDeviceLink, User)
             .join(User, User.id == UserDeviceLink.user_id)
@@ -63,20 +88,22 @@ def read_fraud_events(
             })
 
     users_by_id: Dict[int, User] = {}
-    if user_ids:
-        for usr in db.query(User).filter(User.id.in_(user_ids)).all():
+    if numeric_user_ids:
+        for usr in db.query(User).filter(User.id.in_(list(numeric_user_ids))).all():
             users_by_id[usr.id] = usr
 
     results: List[Dict[str, Any]] = []
     for e in events:
+        ttype = e.target_type.value if hasattr(e.target_type, "value") else e.target_type
+        edata = e.event_data if isinstance(e.event_data, dict) else {}
         item: Dict[str, Any] = {
             "id": e.id,
-            "target_type": e.target_type.value if hasattr(e.target_type, "value") else e.target_type,
+            "target_type": ttype,
             "target_id": e.target_id,
             "rule_name": e.rule_name,
             "risk_score": e.risk_score,
             "confidence": e.confidence,
-            "event_data": e.event_data,
+            "event_data": edata,
             "status": e.status,
             "created_at": e.created_at,
             "original_user_id": None,
@@ -84,19 +111,71 @@ def read_fraud_events(
             "original_user_email": None,
             "linked_accounts": [],
             "target_user_name": None,
+            "target_user_email": None,
+            "listing_title": None,
+            "device_fingerprint": None,
+            "offense_details": None,
         }
-        if item["target_type"] == "device" and str(e.target_id).isdigit():
-            accounts = device_accounts.get(int(e.target_id), [])
-            if accounts:
-                orig = accounts[0]
+
+        if ttype == "device" and str(e.target_id).isdigit():
+            dev_id = int(e.target_id)
+            dev = devices_by_id.get(dev_id)
+            if dev and dev.fingerprint_hash:
+                item["device_fingerprint"] = dev.fingerprint_hash[:12]
+            accounts = device_accounts.get(dev_id, [])
+            triggered_ids = set(edata.get("user_ids") or [])
+            enriched_accounts = [
+                {**acc, "triggered_event": acc["id"] in triggered_ids}
+                for acc in accounts
+            ]
+            if enriched_accounts:
+                orig = enriched_accounts[0]
                 item["original_user_id"] = orig["id"]
                 item["original_user_name"] = orig["full_name"]
                 item["original_user_email"] = orig["email"]
-                item["linked_accounts"] = accounts
-        elif item["target_type"] == "user" and str(e.target_id).isdigit():
+                item["linked_accounts"] = enriched_accounts
+                triggered_names = [a["full_name"] for a in enriched_accounts if a.get("triggered_event")]
+                if triggered_names:
+                    item["offense_details"] = (
+                        f"Shared device #{dev_id} with {len(enriched_accounts)} accounts; "
+                        f"triggered when {', '.join(triggered_names)} linked."
+                    )
+                else:
+                    item["offense_details"] = (
+                        f"Shared device #{dev_id} across {len(enriched_accounts)} accounts."
+                    )
+
+        elif ttype == "message":
+            usr = users_by_id.get(int(e.target_id)) if str(e.target_id).isdigit() else None
+            if usr:
+                item["target_user_name"] = (usr.full_name or "").strip() or usr.email
+                item["target_user_email"] = usr.email
+            snippet = edata.get("content_snippet")
+            if snippet:
+                item["offense_details"] = f'Message content: "{snippet}"'
+
+        elif ttype == "listing":
+            lst = listings_by_id.get(int(e.target_id)) if str(e.target_id).isdigit() else None
+            seller_id = edata.get("seller_id")
+            if not seller_id and lst:
+                seller_id = getattr(lst, "owner_id", None)
+            if not seller_id and str(e.target_id).isdigit():
+                seller_id = int(e.target_id)
+            usr = users_by_id.get(seller_id) if isinstance(seller_id, int) else None
+            if usr:
+                item["target_user_name"] = (usr.full_name or "").strip() or usr.email
+                item["target_user_email"] = usr.email
+            item["listing_title"] = edata.get("title") or (getattr(lst, "title_en", None) or getattr(lst, "title_so", None) if lst else None)
+            flags = edata.get("flags") or []
+            if flags:
+                item["offense_details"] = f"Triggered signals: {', '.join(str(f) for f in flags)}"
+
+        elif ttype == "user" and str(e.target_id).isdigit():
             usr = users_by_id.get(int(e.target_id))
             if usr:
                 item["target_user_name"] = (usr.full_name or "").strip() or usr.email
+                item["target_user_email"] = usr.email
+
         results.append(item)
 
     return results
