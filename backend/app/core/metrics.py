@@ -132,3 +132,79 @@ MESSAGING_EVENTS_TOTAL = Counter(
     "Marketplace messaging metadata events (zero message contents)",
     ["event_name", "platform"]
 )
+
+# Unified Traffic Classification, HTTP Status & Security Metrics (low-cardinality labels only)
+HTTP_TRAFFIC_CLASSIFIED_TOTAL = Counter(
+    "suqafuran_http_traffic_classified_total",
+    "HTTP requests classified into human, crawler, monitor, suspicious_bot, or unknown",
+    ["traffic_class", "platform"]
+)
+
+HTTP_RESPONSES_BY_CODE_TOTAL = Counter(
+    "suqafuran_http_responses_by_code_total",
+    "HTTP responses broken down by method, route template, status code, status class, and platform",
+    ["method", "endpoint", "status_code", "status_class", "platform"]
+)
+
+SECURITY_EVENTS_TOTAL = Counter(
+    "suqafuran_security_events_total",
+    "Security and abuse signals (401/403/429/turnstile/bot_block)",
+    ["event_type", "platform"]
+)
+
+# Mobile App Telemetry (Android & iOS — no device IDs or PII)
+MOBILE_TELEMETRY_TOTAL = Counter(
+    "suqafuran_mobile_telemetry_total",
+    "Mobile application lifecycle, crash, network, and auth events by platform and app version",
+    ["platform", "app_version", "event_type", "os_name"]
+)
+
+MOBILE_STARTUP_SECONDS = Histogram(
+    "suqafuran_mobile_startup_seconds",
+    "Mobile app cold/warm startup duration in seconds",
+    ["platform", "app_version"],
+    buckets=(0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0)
+)
+
+# Business Activity Events (distinct from raw HTTP requests)
+BUSINESS_EVENTS_TOTAL = Counter(
+    "suqafuran_business_events_total",
+    "Verified marketplace business activity events",
+    ["event_type", "outcome"]
+)
+
+# Celery Queue Depth & Task Runs
+CELERY_QUEUE_SIZE = Gauge(
+    "suqafuran_celery_queue_size",
+    "Current Redis-backed Celery queue length",
+    ["queue"]
+)
+
+CELERY_TASK_RUNS_TOTAL = Counter(
+    "suqafuran_celery_task_runs_total",
+    "Total Celery task executions by status",
+    ["task_name", "status"]
+)
+
+# External Integrations: Cloudflare & Google Analytics 4 (populated when credentials are configured)
+CLOUDFLARE_REQUESTS_TOTAL = Gauge(
+    "suqafuran_cloudflare_requests_total",
+    "Cloudflare zone HTTP requests over the last 24h window",
+    ["cache_status"]
+)
+
+CLOUDFLARE_THREATS_TOTAL = Gauge(
+    "suqafuran_cloudflare_threats_total",
+    "Cloudflare security threats / WAF blocked requests over the last 24h window"
+)
+
+CLOUDFLARE_BANDWIDTH_BYTES = Gauge(
+    "suqafuran_cloudflare_bandwidth_bytes",
+    "Cloudflare zone bandwidth bytes over the last 24h window"
+)
+
+GA4_METRICS_GAUGE = Gauge(
+    "suqafuran_ga4_metrics",
+    "Google Analytics 4 website metrics over the last 24h window",
+    ["metric"]
+)

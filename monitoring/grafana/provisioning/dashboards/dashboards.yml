@@ -19,3 +19,13 @@ providers:
     editable: true
     options:
       path: /etc/grafana/provisioning/dashboards/marketing-dash
+
+  - name: 'Unified Observability'
+    orgId: 1
+    folder: 'Suqafuran Unified Observability'
+    folderUid: 'suqafuran-unified'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/unified

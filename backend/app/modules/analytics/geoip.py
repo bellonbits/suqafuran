@@ -338,6 +338,74 @@ def _cache_geo(ip: str, info: GeoInfo) -> None:
         pass
 
 
+SEARCH_CRAWLER_PATTERN = re.compile(
+    r"(googlebot|bingbot|duckduckbot|baiduspider|yandexbot|slurp|applebot|bingpreview)",
+    re.IGNORECASE,
+)
+SOCIAL_CRAWLER_PATTERN = re.compile(
+    r"(facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot)",
+    re.IGNORECASE,
+)
+VERIFIED_MONITOR_PATTERN = re.compile(
+    r"(uptimerobot|pingdom|datadog|prometheus|grafana|cloudflare-healthchecks|statuscake|betterstack)",
+    re.IGNORECASE,
+)
+SUSPICIOUS_BOT_PATTERN = re.compile(
+    r"(headlesschrome|headless|phantomjs|playwright|puppeteer|selenium|"
+    r"python-requests|go-http-client|aiohttp|httpx|urllib|libwww-perl|"
+    r"curl/|wget/|scrapy|ahrefs|semrush|mj12bot|dotbot|bytespider|petalbot|"
+    r"gptbot|claudebot|anthropic-ai|ccbot|sipscan|zgrab|masscan|nikto|sqlmap|nuclei)",
+    re.IGNORECASE,
+)
+
+
+def classify_traffic_source(request: Request) -> str:
+    """
+    Classify request into 6 non-overlapping categories:
+      1. human
+      2. search_crawler
+      3. social_crawler
+      4. verified_monitor
+      5. suspicious_bot
+      6. unknown
+
+    Never classifies every non-browser request as a bot: native Capacitor/mobile
+    clients and ambiguous API clients without bot signatures map to 'human' or 'unknown'.
+    """
+    # Check Cloudflare Bot Management score header if available (1 = automated, >=30 = likely human)
+    cf_bot_score = request.headers.get("cf-bot-score")
+    if cf_bot_score and cf_bot_score.isdigit() and int(cf_bot_score) <= 10:
+        return "suspicious_bot"
+
+    ua = (request.headers.get("user-agent") or "").strip()
+    if not ua:
+        return "suspicious_bot"
+
+    if VERIFIED_MONITOR_PATTERN.search(ua):
+        return "verified_monitor"
+    if SEARCH_CRAWLER_PATTERN.search(ua):
+        return "search_crawler"
+    if SOCIAL_CRAWLER_PATTERN.search(ua):
+        return "social_crawler"
+    if SUSPICIOUS_BOT_PATTERN.search(ua):
+        return "suspicious_bot"
+
+    u_lower = ua.lower()
+    is_native_app = (
+        "suqafuran" in u_lower
+        or "capacitor" in u_lower
+        or (request.headers.get("x-client-platform") or "").lower() in ("android", "ios")
+    )
+    if is_native_app:
+        return "human"
+
+    has_browser_ua = any(tok in u_lower for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/", "crios/"))
+    if has_browser_ua and request.headers.get("accept-language"):
+        return "human"
+
+    return "unknown"
+
+
 def is_suspicious_request(request: Request) -> bool:
     """Detect automated probes lacking standard browser/app signals."""
     ua = (request.headers.get("user-agent") or "").strip()

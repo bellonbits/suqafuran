@@ -19,6 +19,22 @@ scrape_configs:
     static_configs:
       - targets: ['redis-exporter:9121']
 
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  - job_name: 'loki'
+    static_configs:
+      - targets: ['loki:3100']
+
+  - job_name: 'alloy'
+    static_configs:
+      - targets: ['alloy:12345']
+
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']

@@ -90,7 +90,9 @@ async def logging_middleware(request: Request, call_next):
     if request.url.path == "/metrics":
         try:
             from app.modules.analytics.middleware import refresh_live_gauges_from_redis
+            from app.services.external_monitoring_service import refresh_celery_queue_metrics
             refresh_live_gauges_from_redis()
+            refresh_celery_queue_metrics()
         except Exception as _me:
             logger.warning("refresh_live_gauges_failed", error=str(_me))
     try:
@@ -111,6 +113,44 @@ async def logging_middleware(request: Request, call_next):
         )
     except Exception as _te:
         logger.warning("capture_http_telemetry_failed", error=str(_te))
+
+    # Unified Prometheus traffic classification, HTTP status & security counters
+    if request.url.path not in ("/metrics", "/health"):
+        try:
+            from app.core.metrics import (
+                HTTP_TRAFFIC_CLASSIFIED_TOTAL,
+                HTTP_RESPONSES_BY_CODE_TOTAL,
+                SECURITY_EVENTS_TOTAL,
+            )
+            from app.modules.analytics.geoip import classify_traffic_source, parse_user_agent
+            from app.modules.analytics.middleware import _detect_platform
+
+            _, os_name, _, _ = parse_user_agent(request.headers.get("user-agent"))
+            plat = _detect_platform(request, os_name) or "unknown"
+            t_class = classify_traffic_source(request)
+            route_obj = request.scope.get("route")
+            endpoint_tmpl = getattr(route_obj, "path", None) or "/other"
+            sc = response.status_code
+            s_class = f"{sc // 100}xx"
+
+            HTTP_TRAFFIC_CLASSIFIED_TOTAL.labels(traffic_class=t_class, platform=plat).inc()
+            HTTP_RESPONSES_BY_CODE_TOTAL.labels(
+                method=request.method,
+                endpoint=endpoint_tmpl,
+                status_code=str(sc),
+                status_class=s_class,
+                platform=plat,
+            ).inc()
+            if sc == 401:
+                SECURITY_EVENTS_TOTAL.labels(event_type="auth_401", platform=plat).inc()
+            elif sc == 403:
+                SECURITY_EVENTS_TOTAL.labels(event_type="forbidden_403", platform=plat).inc()
+            elif sc == 429:
+                SECURITY_EVENTS_TOTAL.labels(event_type="rate_limited_429", platform=plat).inc()
+            elif t_class == "suspicious_bot":
+                SECURITY_EVENTS_TOTAL.labels(event_type="suspicious_bot", platform=plat).inc()
+        except Exception:
+            pass
         
     # Standard request logging
     logger.info(
