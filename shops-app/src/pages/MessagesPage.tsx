@@ -277,7 +277,14 @@ function MessagesPageContent() {
                 // doesn't visibly flash/reset while someone's reading it.
                 if (isFirstLoad) setIsLoading(true);
                 const response = await api.get('/messages/conversations');
-                setConversations(response.data || []);
+                const serverList: Conversation[] = response.data || [];
+                setConversations(prev => {
+                    const serverIds = new Set(serverList.map(c => c.other_user_id));
+                    const preservedStubs = prev.filter(
+                        c => !serverIds.has(c.other_user_id) && c.last_message === 'Start a new conversation...'
+                    );
+                    return [...preservedStubs, ...serverList];
+                });
             } catch (error) {
                 console.error('Failed to load conversations:', error);
                 if (isFirstLoad) setConversations([]);
@@ -414,30 +421,43 @@ function MessagesPageContent() {
 
         // Always create/fetch stub for target user, even if conversations is empty
         if (!conversations.some(c => c.other_user_id === targetIdNum)) {
-            api.get(`/sellers/${targetIdNum}`)
-                .then(res => {
+            const resolvePartnerProfile = async () => {
+                try {
+                    const res = await api.get(`/sellers/${targetIdNum}`);
                     const seller = res.data;
-                    const stubConv: Conversation = {
-                        other_user_id: targetIdNum,
-                        other_user_name: seller.business_name || seller.full_name || `Seller #${targetIdNum}`,
-                        other_user_avatar: seller.avatar_url,
-                        last_message: 'Start a new conversation...',
-                        last_message_time: new Date().toISOString(),
-                        unread_count: 0
+                    return {
+                        name: seller.business_name || seller.full_name || `Seller #${targetIdNum}`,
+                        avatar: seller.avatar_url || seller.logo_url,
                     };
-                    setConversations(prev => [stubConv, ...prev]);
-                })
-                .catch(() => {
-                    // Fallback: create stub with just user ID
-                    const stubConv: Conversation = {
-                        other_user_id: targetIdNum,
-                        other_user_name: `User #${targetIdNum}`,
-                        last_message: 'Start a new conversation...',
-                        last_message_time: new Date().toISOString(),
-                        unread_count: 0
-                    };
-                    setConversations(prev => [stubConv, ...prev]);
-                });
+                } catch {
+                    try {
+                        const shopRes = await api.get(`/listings/shops/${targetIdNum}`);
+                        const shop = shopRes.data;
+                        return {
+                            name: shop.shop_name || shop.owner_name || `Shop #${targetIdNum}`,
+                            avatar: shop.logo_url || shop.owner_avatar_url,
+                        };
+                    } catch {
+                        return null;
+                    }
+                }
+            };
+
+            resolvePartnerProfile().then(partner => {
+                const stubConv: Conversation = {
+                    other_user_id: targetIdNum,
+                    other_user_name: partner?.name || `User #${targetIdNum}`,
+                    other_user_avatar: partner?.avatar,
+                    last_message: 'Start a new conversation...',
+                    last_message_time: new Date().toISOString(),
+                    unread_count: 0
+                };
+                setConversations(prev => (
+                    prev.some(c => c.other_user_id === targetIdNum)
+                        ? prev.map(c => (c.other_user_id === targetIdNum && partner?.name ? { ...c, other_user_name: partner.name, other_user_avatar: partner.avatar || c.other_user_avatar } : c))
+                        : [stubConv, ...prev]
+                ));
+            });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [targetUserId]);
@@ -906,6 +926,7 @@ function MessagesPageContent() {
     };
 
     const selectedConversation = conversations.find(c => c.other_user_id === selectedUserId);
+    const headerPartnerName = selectedConversation?.other_user_name || (selectedUserId ? `User ${selectedUserId}` : 'Shop');
 
     const handleOpenSellerShop = (e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
@@ -1111,7 +1132,7 @@ function MessagesPageContent() {
                                                 />
                                             ) : (
                                                 <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-sm group-hover:scale-105 group-hover:ring-2 group-hover:ring-orange-500/40 transition-all">
-                                                    {(selectedConversation?.other_user_name || 'S').charAt(0).toUpperCase()}
+                                                    {headerPartnerName.charAt(0).toUpperCase()}
                                                 </div>
                                             )}
                                             <span
@@ -1120,7 +1141,7 @@ function MessagesPageContent() {
                                         </div>
                                         <div className="min-w-0">
                                             <h3 className="text-xs sm:text-sm font-black text-gray-900 dark:text-neutral-50 truncate flex items-center gap-1.5 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-                                                <span>{selectedConversation?.other_user_name || `User ${selectedUserId}`}</span>
+                                                <span>{headerPartnerName}</span>
                                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-orange-600 bg-orange-50 dark:bg-orange-950/40 px-1.5 py-0.5 rounded-md">
                                                     <Store className="w-2.5 h-2.5" />
                                                     Shop

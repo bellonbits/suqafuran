@@ -110,11 +110,11 @@ class CRUDMessage:
             other_id = user_obj.id
             if other_id not in conversations:
                 iso_time = (msg.created_at.isoformat() + "Z") if msg.created_at and not msg.created_at.tzinfo else (msg.created_at.isoformat() if msg.created_at else None)
-                display_name = user_obj.full_name or f"User #{other_id}"
+                display_name = (user_obj.business_name or "").strip() or (user_obj.full_name or "").strip() or f"User #{other_id}"
                 conversations[other_id] = {
                     "other_user_id": other_id,
                     "other_user_name": display_name,
-                    "other_user_avatar": user_obj.avatar_url,
+                    "other_user_avatar": user_obj.avatar_url or getattr(user_obj, "logo_url", None),
                     "last_message": msg.content,
                     "last_message_at": iso_time,
                     "last_message_time": iso_time,
