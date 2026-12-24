@@ -8,7 +8,7 @@ import { useAuthStore } from '../../store/useAuth';
 import { authService } from '../../services/auth';
 import { identifyUser, trackEvent, trackLogin, trackSignUp, trackAuthFunnel } from '../../lib/analytics';
 import { formatE164Phone, extractApiError } from '../../lib/phone';
-import { GoogleLogo, OtpCodeInput } from '../auth/AuthShell';
+import { OtpCodeInput } from '../auth/AuthShell';
 
 type Method = 'email' | 'phone';
 type Step = 'form' | 'otp';
@@ -198,34 +198,11 @@ export const AuthModal: React.FC = () => {
                             ? `Enter the code sent to ${method === 'email' ? email : phone}`
                             : mode === 'signin'
                             ? "Hi! Welcome back, you've been missed"
-                            : 'Fill your information below or register with Google.'}
+                            : 'Fill in your details below to create your account.'}
                     </p>
                 </div>
 
                 <div className="relative -mt-5 rounded-t-[24px] bg-white dark:bg-neutral-950 p-6 space-y-5">
-                    {step === 'form' && (
-                        <div className="flex flex-col items-center gap-2.5">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const returnTo = typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/';
-                                    authService.startGoogleLogin(returnTo);
-                                }}
-                                aria-label="Continue with Google"
-                                title="Continue with Google"
-                                className="w-11 h-11 rounded-full border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-neutral-800 shadow-xs flex items-center justify-center transition-all"
-                            >
-                                <GoogleLogo className="w-5 h-5" />
-                            </button>
-                            <div className="w-full flex items-center gap-3">
-                                <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
-                                <span className="text-[11px] font-semibold text-gray-400">
-                                    {mode === 'signin' ? 'Or sign in with' : 'Or sign up with'}
-                                </span>
-                                <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
-                            </div>
-                        </div>
-                    )}
 
                 {/* Mode Switcher */}
                 <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">

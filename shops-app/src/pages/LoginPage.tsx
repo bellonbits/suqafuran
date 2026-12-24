@@ -9,7 +9,7 @@ import { authService } from '@/services/auth';
 import { biometricService } from '@/services/biometric';
 import { identifyUser, trackEvent, trackLogin } from '@/lib/analytics';
 import { formatE164Phone, extractApiError } from '@/lib/phone';
-import { AuthShell, GoogleLogo, OtpVerifyScreen } from '@/components/auth/AuthShell';
+import { AuthShell, OtpVerifyScreen } from '@/components/auth/AuthShell';
 import { useWebMCPAuth } from '@/hooks/useWebMCPAuth';
 
 const COUNTRY_CODES = [
@@ -141,10 +141,6 @@ export default function LoginPage() {
         setBiometricOptIn(false);
     };
 
-    const handleGoogleLogin = () => {
-        authService.startGoogleLogin(from);
-    };
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
@@ -209,20 +205,10 @@ export default function LoginPage() {
             subtitle="Hi! Welcome back, you've been missed"
             onBack={() => navigate(-1)}
         >
-            {/* Social + Biometric Quick Auth */}
-            <div className="flex flex-col items-center gap-3 mb-5">
-                <div className="flex items-center justify-center gap-4">
-                    <button
-                        type="button"
-                        onClick={handleGoogleLogin}
-                        aria-label="Continue with Google"
-                        title="Continue with Google"
-                        className="w-12 h-12 rounded-full border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-neutral-800 shadow-xs hover:shadow-md flex items-center justify-center transition-all active:scale-95"
-                    >
-                        <GoogleLogo className="w-5 h-5" />
-                    </button>
-
-                    {biometricEnabled && (
+            {/* Biometric Quick Auth */}
+            {biometricEnabled && (
+                <div className="flex flex-col items-center gap-3 mb-5">
+                    <div className="flex items-center justify-center gap-4">
                         <button
                             type="button"
                             onClick={handleBiometricLogin}
@@ -238,10 +224,8 @@ export default function LoginPage() {
                             )}
                             <span>{biometricLabel}</span>
                         </button>
-                    )}
-                </div>
+                    </div>
 
-                {biometricEnabled && (
                     <button
                         type="button"
                         onClick={handleDisableBiometric}
@@ -249,16 +233,16 @@ export default function LoginPage() {
                     >
                         Turn off biometric sign-in
                     </button>
-                )}
 
-                <div className="w-full flex items-center gap-3 pt-1">
-                    <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
-                    <span className="text-[11px] font-semibold text-gray-400 dark:text-neutral-500">
-                        Or sign in with
-                    </span>
-                    <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                    <div className="w-full flex items-center gap-3 pt-1">
+                        <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                        <span className="text-[11px] font-semibold text-gray-400 dark:text-neutral-500">
+                            Or sign in with
+                        </span>
+                        <div className="h-px flex-1 bg-slate-200 dark:bg-neutral-800" />
+                    </div>
                 </div>
-            </div>
+            )}
 
             {/* Method Switcher */}
             <div className="flex p-1 mb-5 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-200/70 dark:border-neutral-800">
