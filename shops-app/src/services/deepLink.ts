@@ -9,6 +9,7 @@ const SINGLE_SEGMENT_ROUTES = new Set([
     'cart',
     'checkout',
     'help-center',
+    'support',
     'safe-trading-tips',
     'terms-of-use',
     'return-policy',

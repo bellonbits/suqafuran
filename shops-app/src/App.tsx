@@ -268,6 +268,7 @@ export default function App() {
 
       {/* Support & Legal Pages */}
       <Route element={<AppLayout><HelpCenterPage /></AppLayout>} path="/help-center" />
+      <Route element={<AppLayout><HelpCenterPage /></AppLayout>} path="/support" />
       <Route element={<AppLayout><SafeTradingTipsPage /></AppLayout>} path="/safe-trading-tips" />
       <Route element={<AppLayout><TermsOfUsePage /></AppLayout>} path="/terms-of-use" />
       <Route element={<AppLayout><ReturnPolicyPage /></AppLayout>} path="/return-policy" />
