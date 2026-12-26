@@ -214,6 +214,21 @@ def permanently_delete_user_cascade(db: Session, user: User, admin_id: Optional[
         "UPDATE voucher SET redeemed_by_id = NULL WHERE redeemed_by_id = :uid",
         "DELETE FROM promotion WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
         "DELETE FROM interaction WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM review WHERE product_id IN (SELECT id FROM listing WHERE owner_id = :uid) OR seller_id = :uid OR buyer_id = :uid",
+        "DELETE FROM cartitem WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM orderitem WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM price_alert WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM item_view WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM click_event WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM report WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM analytics_event WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM message WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM offer WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM meeting WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM deal WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM lead WHERE product_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM sale_attribution WHERE product_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
+        "DELETE FROM favorite WHERE listing_id IN (SELECT id FROM listing WHERE owner_id = :uid)",
         "DELETE FROM businesstask WHERE business_id IN (SELECT id FROM business WHERE owner_id = :uid) OR assigned_to IN (SELECT id FROM employee WHERE user_id = :uid)",
         "DELETE FROM teammessage WHERE business_id IN (SELECT id FROM business WHERE owner_id = :uid) OR sender_id = :uid",
         "DELETE FROM businessmessage WHERE business_id IN (SELECT id FROM business WHERE owner_id = :uid) OR customer_id = :uid OR sender_id = :uid",
@@ -250,11 +265,42 @@ def permanently_delete_user_cascade(db: Session, user: User, admin_id: Optional[
     ):
         _exec_savepoint(db, sql, {"uid": user_id})
 
-    # Catch-all for any remaining PostgreSQL FK constraints referencing "user"
+    # Catch-all for any remaining PostgreSQL FK constraints referencing "listing" or "user"
     # (e.g., marketing, analytics, subscription, or newly added tables).
     try:
         bind = db.get_bind()
         if bind is not None and bind.dialect.name == "postgresql":
+            listing_fk_rows = db.exec(
+                text(
+                    """
+                    SELECT c.relname AS table_name, a.attname AS column_name, a.attnotnull AS is_not_null
+                    FROM pg_constraint con
+                    JOIN pg_class c ON c.oid = con.conrelid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY(con.conkey)
+                    WHERE con.contype = 'f'
+                      AND n.nspname = 'public'
+                      AND con.confrelid = 'listing'::regclass
+                    """
+                )
+            ).all()
+            for table_name, column_name, is_not_null in listing_fk_rows:
+                tbl = f'"{table_name}"'
+                col = f'"{column_name}"'
+                if not is_not_null:
+                    _exec_savepoint(
+                        db,
+                        f"UPDATE {tbl} SET {col} = NULL WHERE {col} IN (SELECT id FROM listing WHERE owner_id = :uid)",
+                        {"uid": user_id},
+                    )
+                else:
+                    _exec_savepoint(
+                        db,
+                        f"DELETE FROM {tbl} WHERE {col} IN (SELECT id FROM listing WHERE owner_id = :uid)",
+                        {"uid": user_id},
+                    )
+            _exec_savepoint(db, "DELETE FROM listing WHERE owner_id = :uid", {"uid": user_id})
+
             fk_rows = db.exec(
                 text(
                     """
